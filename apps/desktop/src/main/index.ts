@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerSaveBlocker, screen, session, shell, systemPreferences, type WebContents } from 'electron'
 import { Telemetry, defaultScrubContext, telemetryUrl } from '@harness/core'
 import { IPC_EVENT, type RendererError, type TrackEvent, type UiEvent } from '../shared/ipc'
@@ -144,7 +144,8 @@ function isAppUrl(url: string | undefined): boolean {
   try {
     const u = new URL(url)
     if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) return u.origin === new URL(process.env.ELECTRON_RENDERER_URL).origin
-    return u.protocol === 'file:' && `${u.origin}${u.pathname}` === pathToFileURL(path.join(__dirname, '../renderer/index.html')).href
+    // A file: URL's origin is "null", so compare paths.
+    return u.protocol === 'file:' && path.normalize(fileURLToPath(u)) === path.join(__dirname, '../renderer/index.html')
   } catch {
     return false
   }
