@@ -338,7 +338,7 @@ export default {
   'settings.workspace.loadProjectCode': 'Proje araç kodunu yükle',
   'settings.workspace.loadProjectCodeHint': 'Açık projedeki .harness/tools/*.mjs dosyalarını çalıştırır. Yalnızca güvendiğiniz projelerde açın. Proje komutları her zaman yüklenir.',
   'settings.notify.notifyMe': 'Bana bildir',
-  'settings.notify.notifyMeHint': 'Bakmadığınız sohbetler için, zamanlanmış çalıştırmalar dahil, sistem bildirimi. Bildirime tıklamak sohbeti açar.',
+  'settings.notify.notifyMeHint': 'Bakmadığınız sohbetler için, otomasyon çalıştırmaları dahil, sistem bildirimi. Bildirime tıklamak sohbeti açar.',
   'settings.notify.whenChat': 'Sohbet bildirimleri',
   'settings.notify.finishes': 'Bittiğinde',
   'settings.notify.finishesHint': 'Ajan işini bitirdi ve sizi bekliyor.',

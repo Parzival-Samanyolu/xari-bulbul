@@ -38,7 +38,7 @@ export default {
   'main.menu.github': "GitHub'da Xarı",
   'main.dialog.openProject': 'Proje klasörünü aç',
   'main.dialog.attachFiles': 'Dosya ekle',
-  'main.dialog.scheduleFolder': 'Bu zamanlama için klasör',
+  'main.dialog.scheduleFolder': 'Bu otomasyon için klasör',
   'main.dialog.imessageFolder': 'iMessage sohbetleri için klasör',
   'main.dialog.whatsappFolder': 'WhatsApp sohbeti için klasör',
   'main.dialog.botPicture': 'Bot görseli',

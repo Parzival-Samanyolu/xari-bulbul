@@ -39,7 +39,7 @@ export default {
   // Open and save dialogs
   'main.dialog.openProject': 'Open project folder',
   'main.dialog.attachFiles': 'Attach files',
-  'main.dialog.scheduleFolder': 'Folder for this schedule',
+  'main.dialog.scheduleFolder': 'Folder for this automation',
   'main.dialog.imessageFolder': 'Folder for iMessage chats',
   'main.dialog.whatsappFolder': 'Folder for the WhatsApp chat',
   'main.dialog.botPicture': 'Bot picture',

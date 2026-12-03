@@ -38,7 +38,7 @@ export default {
   'main.menu.github': 'Xarı на GitHub',
   'main.dialog.openProject': 'Открыть папку проекта',
   'main.dialog.attachFiles': 'Прикрепить файлы',
-  'main.dialog.scheduleFolder': 'Папка для этого расписания',
+  'main.dialog.scheduleFolder': 'Папка для этой автоматизации',
   'main.dialog.imessageFolder': 'Папка для чатов iMessage',
   'main.dialog.whatsappFolder': 'Папка для чата WhatsApp',
   'main.dialog.botPicture': 'Изображение бота',

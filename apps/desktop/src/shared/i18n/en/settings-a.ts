@@ -337,7 +337,7 @@ export default {
   'settings.workspace.loadProjectCode': 'Load project tool code',
   'settings.workspace.loadProjectCodeHint': 'Runs .harness/tools/*.mjs from the open project. Only turn on for projects you trust. Project commands always load.',
   'settings.notify.notifyMe': 'Notify me',
-  'settings.notify.notifyMeHint': 'A system notification for chats you’re not looking at, including scheduled runs. Clicking it opens the chat.',
+  'settings.notify.notifyMeHint': 'A system notification for chats you’re not looking at, including automation runs. Clicking it opens the chat.',
   'settings.notify.whenChat': 'When a chat',
   'settings.notify.finishes': 'Finishes',
   'settings.notify.finishesHint': 'The agent is done and waiting for you.',

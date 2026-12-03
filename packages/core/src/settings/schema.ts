@@ -260,10 +260,12 @@ export const HookRuleSchema = z.object({
 })
 export type HookRule = z.infer<typeof HookRuleSchema>
 
+const PERMISSION_MODES = ['ask', 'acceptEdits', 'plan', 'auto'] as const
+
 /** A prompt run in a new chat on a timer, while the app is open. Run times live in `<data>/schedules.json`. */
 export const ScheduleSchema = z.object({
   id: z.string().min(1),
-  name: z.string().default('Schedule'),
+  name: z.string().default('Automation'),
   enabled: z.boolean().default(true),
   /** Folder the chat runs in. */
   cwd: z.string().default(''),
@@ -281,6 +283,8 @@ export const ScheduleSchema = z.object({
     .prefault({}),
   /** null = the default model. */
   model: ModelRefSchema.nullable().default(null),
+  /** The permission mode its chats run in. auto lets it run unattended; destructive commands and writes outside the folder still ask. */
+  mode: z.enum(PERMISSION_MODES).default('ask'),
   /** What starts a run: the timer in `when`, or new mail in `mailTrigger.account`. "Run now" works for both. */
   trigger: z.enum(['time', 'mail']).default('time'),
   mailTrigger: z
@@ -353,8 +357,6 @@ export const NotesSourceSchema = z.object({
   folder: z.string().default(''),
 })
 export type NotesSource = z.infer<typeof NotesSourceSchema>
-
-const PERMISSION_MODES = ['ask', 'acceptEdits', 'plan', 'auto'] as const
 
 /** A bot's face: a drawn shape or animal, a picture, pixel art, or (from older versions) an emoji. Unknown kinds fall back to a shape. */
 export const BotAvatarSchema = z.object({

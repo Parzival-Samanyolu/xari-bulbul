@@ -38,7 +38,7 @@ export default {
   'main.menu.github': 'GitHub-da Xarı',
   'main.dialog.openProject': 'Layihə qovluğunu aç',
   'main.dialog.attachFiles': 'Faylları əlavə et',
-  'main.dialog.scheduleFolder': 'Bu cədvəl üçün qovluq',
+  'main.dialog.scheduleFolder': 'Bu avtomatlaşdırma üçün qovluq',
   'main.dialog.imessageFolder': 'iMessage söhbətləri üçün qovluq',
   'main.dialog.whatsappFolder': 'WhatsApp söhbəti üçün qovluq',
   'main.dialog.botPicture': 'Bot şəkli',

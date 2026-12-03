@@ -31,6 +31,7 @@ function fromTemplate(tpl: Template, t: T, cwd: string): Automation {
     prompt: tpl === 'blank' ? '' : t(`settings.auto.tpl.${tpl}.prompt` as MessageKey),
     when: { kind: 'daily', time: '09:00', weekday: 1, hours: 24 },
     model: null,
+    mode: 'ask',
     trigger: 'time',
     mailTrigger: { account: '', folder: 'INBOX', from: '', everyMinutes: 5 },
     mailAccounts: [],
@@ -54,6 +55,13 @@ const frequencies = (t: T) =>
     { value: 'daily', label: t('settings.data.everyDay') },
     { value: 'weekly', label: t('settings.data.everyWeek') },
     { value: 'interval', label: t('settings.data.everyFewHours') },
+  ] as const
+
+const scheduleModes = (t: T) =>
+  [
+    { value: 'ask', label: t('chat.mode.ask') },
+    { value: 'acceptEdits', label: t('chat.mode.acceptEdits') },
+    { value: 'auto', label: t('chat.mode.auto') },
   ] as const
 
 /** Weekday names in the UI language, Sunday first (`when.weekday` is 0–6 from Sunday). */
@@ -276,6 +284,9 @@ export function AutomationsPage({ app, save, onState, onError, go }: PageProps) 
                     </button>
                   )}
                 </div>
+              </Row>
+              <Row label={t('settings.data.permissions')} hint={t('settings.data.permissionsHint')} search="">
+                <Select label={t('settings.data.permissions')} value={sch.mode} options={[...scheduleModes(t)]} onChange={(v) => update(i, (s) => (s.mode = v))} />
               </Row>
             </div>
           )

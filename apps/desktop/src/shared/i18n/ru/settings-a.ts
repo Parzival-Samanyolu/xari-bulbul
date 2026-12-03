@@ -338,7 +338,7 @@ export default {
   'settings.workspace.loadProjectCode': 'Загружать код инструментов проекта',
   'settings.workspace.loadProjectCodeHint': 'Запускает .harness/tools/*.mjs из открытого проекта. Включайте только для проектов, которым доверяете. Команды проекта загружаются всегда.',
   'settings.notify.notifyMe': 'Уведомлять меня',
-  'settings.notify.notifyMeHint': 'Системное уведомление о чатах, которые вы сейчас не смотрите, включая запуски по расписанию. Нажатие открывает чат.',
+  'settings.notify.notifyMeHint': 'Системное уведомление о чатах, которые вы сейчас не смотрите, включая запуски автоматизаций. Нажатие открывает чат.',
   'settings.notify.whenChat': 'Когда чат',
   'settings.notify.finishes': 'Завершился',
   'settings.notify.finishesHint': 'Агент закончил и ждёт вас.',

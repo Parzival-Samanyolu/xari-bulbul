@@ -232,6 +232,8 @@ export class AppController {
   /** Chats deleted while their agent was still winding down; never save them again. */
   private removed = new Set<string>()
   private mode: PermissionMode
+  /** Chats an automation is running right now: nobody is watching, so their questions are answered at once. */
+  private unattended = new Set<string>()
   private pending = new Map<string, { sessionId: string; resolve: (a: PermissionAnswer) => void }>()
   /** Open ask_user questions, keyed like approvals. */
   private questions = new Map<string, { sessionId: string; request: QuestionRequest; resolve: (text: string) => void }>()
@@ -1043,7 +1045,7 @@ export class AppController {
         : await this.loadExtensionsFor(cwd)
     const tools = cwd === this.workspace ? this.tools : assembleTools(ext.tools, this.mcp.tools()).tools
     const session = newSession(cwd, s.model ?? this.settings.models.default)
-    const name = s.name.trim() || 'Schedule'
+    const name = s.name.trim() || 'Automation'
     session.meta.title = `⏰ ${name}`
     // Show the folder in the sidebar so the new chat is visible.
     if (!this.settings.app.openWorkspaces.includes(cwd)) {
@@ -1059,12 +1061,15 @@ export class AppController {
     this.pushState()
     const prompt = expandSlashCommand(s.prompt, this.commandsOf(ext)) ?? s.prompt
     let error: string | undefined
+    this.unattended.add(session.meta.id)
     try {
       await running.agent.send(extra ? `${prompt}\n\n${extra}` : prompt)
       const end = this.lastTurnEnd.get(session.meta.id)
       if (end && end !== 'done') error = tm(({ error: 'main.notify.error', aborted: 'main.notify.aborted', max_steps: 'main.notify.maxSteps', budget: 'main.notify.budget', repeating: 'main.notify.repeating' } as Record<string, Parameters<typeof tm>[0]>)[end] ?? 'main.notify.error')
     } catch (e) {
       error = (e as Error).message
+    } finally {
+      this.unattended.delete(session.meta.id)
     }
     const last = [...running.agent.session.messages].reverse().find((m) => m.role === 'assistant' && m.content.trim())
     const summary = runSummary(last?.content ?? '')
@@ -1551,8 +1556,8 @@ export class AppController {
   private createAgent(session: Session, own?: { tools: Tool[]; skills: LoadedExtensions['skills']; schedule?: Schedule }): Running {
     const id = session.meta.id
     const schedule = own?.schedule ?? null
-    // A bot's chats start in the bot's mode; gateway chats in the gateway's.
-    const mode = session.meta.gateway ? this.settings.gateways[gatewayKind(session.meta.gateway)].mode : (activeBot(this.settings, session.meta.botId)?.mode ?? this.mode)
+    // An automation's chats run in its mode; a bot's chats start in the bot's mode; gateway chats in the gateway's.
+    const mode = schedule?.mode ?? (session.meta.gateway ? this.settings.gateways[gatewayKind(session.meta.gateway)].mode : (activeBot(this.settings, session.meta.botId)?.mode ?? this.mode))
     const permissions = new Permissions({ ...this.settings.permissions, mode }, session.meta.cwd)
     const agent = new Agent({
       session,
@@ -1587,12 +1592,15 @@ export class AppController {
           this.pushState()
         }),
       askUser: (request) =>
-        new Promise<string>((resolve) => {
-          this.questions.set(`${id}:${request.callId}`, { sessionId: id, request, resolve })
-          if (id !== this.activeId) this.notify({ sessionId: id, kind: 'question', title: agent.session.meta.title, body: tm('main.notify.question', { question: request.question }) })
-          this.gatewayAttention(agent, `a question: ${request.question}`)
-          this.pushState()
-        }),
+        // An automation run has nobody watching: answer at once so it doesn't wait forever.
+        this.unattended.has(id)
+          ? Promise.resolve('Nobody is watching this automation run, so there is no answer. Decide yourself, carry on, and say in your final reply what you chose.')
+          : new Promise<string>((resolve) => {
+              this.questions.set(`${id}:${request.callId}`, { sessionId: id, request, resolve })
+              if (id !== this.activeId) this.notify({ sessionId: id, kind: 'question', title: agent.session.meta.title, body: tm('main.notify.question', { question: request.question }) })
+              this.gatewayAttention(agent, `a question: ${request.question}`)
+              this.pushState()
+            }),
     })
     return { agent, permissions }
   }
