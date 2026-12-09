@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { sandboxCommand, sandboxHint, sandboxSupport, writableRoots } from './sandbox.js'
 import { resolveShell } from './shell.js'
 import { runShell } from './spawn.js'
 import { defineTool, truncate } from './types.js'
@@ -27,9 +28,17 @@ export const bashTool = defineTool({
   execute(input, ctx) {
     const shell = resolveShell(ctx.shell)
     const env = { ...process.env, TERM: 'dumb', NO_COLOR: '1', GIT_PAGER: 'cat', PAGER: 'cat' }
+    let roots: string[] | undefined
+    if (ctx.sandbox) {
+      const s = sandboxSupport()
+      // Fail closed: the user asked for the sandbox, so never run unconfined.
+      if (!s.ok) return Promise.resolve({ content: `The sandbox is on but can't run here: ${s.reason}. The command was not run. Ask the user to fix this or turn the sandbox off in Settings.`, isError: true })
+      roots = writableRoots(ctx.cwd, ctx.sandbox.writable)
+    }
     if (input.run_in_background) {
       if (!ctx.jobs) return Promise.resolve({ content: 'Background jobs are not available here.', isError: true })
-      const job = ctx.jobs.start(input.command, { cmd: shell.cmd, args: shell.args(input.command), cwd: ctx.cwd, env })
+      const run = roots ? sandboxCommand(shell.cmd, shell.args(input.command), roots) : { cmd: shell.cmd, args: shell.args(input.command) }
+      const job = ctx.jobs.start(input.command, { ...run, cwd: ctx.cwd, env })
       return Promise.resolve({ content: `Started in the background as ${job.id}. Check it with bash_output, stop it with kill_job.` })
     }
     const timeoutMs = (input.timeout_sec ?? ctx.bashTimeoutSec) * 1000
@@ -42,6 +51,7 @@ export const bashTool = defineTool({
       onData: ctx.progress,
       // Cap memory: keep at most 4x the output budget, the tail matters most.
       maxChars: ctx.toolOutputMaxChars * 4,
+      sandbox: roots,
     }).then((r) => {
       if (r.error) return { content: `Failed to start shell: ${r.error.message}`, isError: true }
       const text = truncate(r.out.trimEnd(), ctx.toolOutputMaxChars)
@@ -51,8 +61,9 @@ export const bashTool = defineTool({
           : r.killedFor === 'abort'
             ? '\n[interrupted by user]'
             : ''
+      const hint = roots && r.code !== 0 ? sandboxHint(r.out) : ''
       return {
-        content: `${text || '(no output)'}${note}\n[exit code: ${r.code ?? 'killed'}]`,
+        content: `${text || '(no output)'}${note}\n[exit code: ${r.code ?? 'killed'}]${hint}`,
         isError: r.code !== 0,
       }
     })

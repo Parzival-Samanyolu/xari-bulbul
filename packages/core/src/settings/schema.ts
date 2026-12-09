@@ -605,6 +605,14 @@ export const SettingsSchema = z.object({
       checkAfterEdit: z.boolean().default(true),
       /** How long the after-edit check may run before it gives up. */
       checkTimeoutSec: z.number().int().min(5).max(300).default(30),
+      /** Run bash in the OS sandbox (macOS sandbox-exec, Linux bubblewrap): it may read anything but write only to the workspace, temp folders, tool caches and `writable`. Network stays open. */
+      sandbox: z
+        .object({
+          enabled: z.boolean().default(false),
+          /** Extra folders commands may write to; `~/` means the home folder. */
+          writable: z.array(z.string()).default([]),
+        })
+        .prefault({}),
       webSearch: z
         .object({
           /**

@@ -27,6 +27,7 @@ import { USER_EXT_DIR, projectExtDir, type Skill } from '../extensions/loader.js
 import { JobRegistry } from '../tools/jobs.js'
 import { BROWSER_READ_TOOL, BROWSER_TOOL, BrowserHost, findBrowser, type BrowserAccess } from '../tools/browser.js'
 import { resolvePath } from '../tools/types.js'
+import { sandboxSupport } from '../tools/sandbox.js'
 import { SEARCH_KEY_ID, type WebSearchConfig } from '../tools/web-search.js'
 import { TASK_TOOL } from '../tools/task.js'
 import { ASK_USER_TOOL } from '../tools/ask-user.js'
@@ -242,6 +243,12 @@ export class Agent {
     this.settings = o.settings
     this.tools = o.tools
     this.registry = o.registry
+    this.o.permissions.setSandboxed(this.sandboxOn())
+  }
+
+  /** The sandbox setting is on and this machine can run it; bash refuses to run when it is on but can't. */
+  private sandboxOn(): boolean {
+    return this.settings.tools.sandbox.enabled && sandboxSupport().ok
   }
 
   /** Swap providers (e.g. after API keys change) without losing session state. */
@@ -285,6 +292,7 @@ export class Agent {
     this.settings = settings
     if (tools) this.tools = tools
     this.o.permissions.update({ ...settings.permissions, mode: this.o.permissions.mode })
+    this.o.permissions.setSandboxed(this.sandboxOn())
   }
 
   /** Replaces the skill list after the folder's extensions reload. */
@@ -447,6 +455,7 @@ export class Agent {
       cwd: this.session.meta.cwd,
       mode: this.o.permissions.mode,
       afk: this.o.permissions.afk,
+      sandbox: this.settings.tools.sandbox.enabled && tools.some((t) => t.name === 'bash'),
       model: ref.modelId,
       instructionFiles: this.settings.agent.projectInstructionFiles,
       customInstructions: this.settings.agent.customInstructions,
@@ -1176,6 +1185,7 @@ export class Agent {
       checkpoint: (abs, before) => this.checkpoint(abs, before),
       checkAfterEdit: this.settings.tools.checkAfterEdit,
       checkTimeoutSec: this.settings.tools.checkTimeoutSec,
+      sandbox: this.settings.tools.sandbox.enabled ? { writable: this.settings.tools.sandbox.writable } : undefined,
     }
   }
 

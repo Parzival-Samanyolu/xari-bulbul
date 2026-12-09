@@ -75,6 +75,7 @@ export interface SystemPromptInput {
   mode: PermissionMode
   /** AFK mode: the user is away and nothing may wait for them. */
   afk?: boolean
+  sandbox?: boolean
   model: string
   instructionFiles: string[]
   customInstructions: string
@@ -104,6 +105,7 @@ export function buildSystemPrompt(i: SystemPromptInput): string {
     cwd: i.cwd,
     mode: i.mode,
     afk: i.afk,
+    sandbox: i.sandbox,
     model: i.model,
     contextLength: i.contextLength,
     toolNames: i.toolNames,

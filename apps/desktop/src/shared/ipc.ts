@@ -433,6 +433,8 @@ export interface AppState {
   afkBlocked: 'mode' | 'chat' | null
   /** What to type to turn it on. */
   afkPhrase: string
+  /** Whether bash can run in the OS sandbox on this machine, and why not. */
+  sandbox: { ok: boolean; reason?: string }
   /** Whether the chat shown in the window is working. */
   running: boolean
   /** Every chat with a turn in progress, in any folder. */

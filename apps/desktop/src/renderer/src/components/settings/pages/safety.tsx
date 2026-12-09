@@ -11,6 +11,7 @@ type HookKind = 'preTool' | 'postTool'
 export function SafetyPage({ app, save, onState, onError }: PageProps) {
   const { t } = useT()
   const p = app.settings.permissions
+  const sb = app.settings.tools.sandbox
   const [phrase, setPhrase] = useState('')
   const matches = phrase.normalize('NFC').trim() === app.afkPhrase
   return (
@@ -33,6 +34,14 @@ export function SafetyPage({ app, save, onState, onError }: PageProps) {
         <Row label={t('settings.safety.allowOutside')} search="Allow edits outside the project folder" hint={t('settings.safety.allowOutsideHint')}>
           <Toggle label={t('settings.safety.allowOutside')} value={p.allowOutsideWorkspace} onChange={(v) => save((s) => ((s.permissions.allowOutsideWorkspace = v), s))} />
         </Row>
+        <Row label={t('settings.safety.sandbox')} search="Sandbox shell commands" hint={app.sandbox.ok ? t('settings.safety.sandboxHint') : t('settings.safety.sandboxUnavailable', { reason: app.sandbox.reason ?? '' })}>
+          <Toggle label={t('settings.safety.sandbox')} value={sb.enabled} onChange={(v) => save((s) => ((s.tools.sandbox.enabled = v), s))} />
+        </Row>
+        {sb.enabled && (
+          <Row label={t('settings.safety.sandboxWritable')} search="Extra writable folders" hint={t('settings.safety.sandboxWritableHint')} wide>
+            <ListField label={t('settings.safety.sandboxWritable')} value={sb.writable} placeholder="~/.config/my-tool" onChange={(v) => save((s) => ((s.tools.sandbox.writable = v), s))} />
+          </Row>
+        )}
       </Section>
       <Section title={t('settings.safety.afk')} description={t('settings.safety.afkIntro')}>
         <Row label={t('settings.safety.afkThisChat')} search="AFK mode" hint={app.afk ? t('settings.safety.afkOnHint') : app.afkBlocked === 'chat' ? t('settings.safety.afkBlockedChat') : app.afkBlocked === 'mode' ? t('settings.safety.afkBlockedMode') : t('settings.safety.afkPhraseHint', { phrase: app.afkPhrase })} wide>

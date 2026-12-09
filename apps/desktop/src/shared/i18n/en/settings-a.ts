@@ -214,6 +214,7 @@ export default {
   'settings.kw.destructive': 'rm force push',
   'settings.kw.rules': 'rules permissions',
   'settings.kw.denyRules': 'rules permissions block',
+  'settings.kw.sandbox': 'sandbox isolate confine seatbelt bubblewrap',
   'settings.kw.afk': 'away unattended afk',
   'settings.kw.savedKeys': 'api keys tokens secrets keychain',
   'settings.kw.keepLogins': 'browser profile cookies',

@@ -103,6 +103,8 @@ export class Permissions {
   /** AFK mode lives only here: not in the config, so `update()` can't set it, and never saved. */
   private afkOn = false
   private afkSkips: AfkSkip[] = []
+  /** The OS confines bash writes to the workspace, so its outside-write prompt is not needed. */
+  private sandboxed = false
 
   constructor(
     private config: PermissionConfig,
@@ -122,6 +124,10 @@ export class Permissions {
   setAfk(on: boolean) {
     this.afkOn = on && this.config.mode === 'auto'
     if (!this.afkOn) this.afkSkips = []
+  }
+
+  setSandboxed(on: boolean) {
+    this.sandboxed = on
   }
 
   /** The approvals AFK mode skipped since the last call. */
@@ -183,6 +189,7 @@ export class Permissions {
 
   private outsideExec(tool: Tool, subject: string): string | null {
     if (tool.kind !== 'exec' || this.config.allowOutsideWorkspace) return null
+    if (this.sandboxed && tool.name === 'bash') return null
     return outsideWriteReason(subject, this.cwd)
   }
 

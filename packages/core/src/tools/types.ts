@@ -51,6 +51,8 @@ export interface ToolContext {
   checkAfterEdit?: boolean
   /** How long that check may run. */
   checkTimeoutSec?: number
+  /** Run shell commands in the OS sandbox: writes only to the workspace, temp folders, tool caches and `writable`. */
+  sandbox?: { writable: string[] }
 }
 
 export interface SkillAccess {

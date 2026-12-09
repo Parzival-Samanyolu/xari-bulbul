@@ -15,6 +15,8 @@ export interface PromptContext {
   cwd: string
   mode: PermissionMode
   afk?: boolean
+  /** bash runs in the OS sandbox. */
+  sandbox?: boolean
   model: string
   contextLength?: number
   toolNames: string[]
@@ -257,6 +259,7 @@ export const environment: PromptSection = {
       `Platform: ${c.env.platform} (${c.env.osRelease})`,
       `Shell: ${c.env.shell}`,
       ...shellNotes(c.env.platform, c.env.shell),
+      ...(c.sandbox ? ['Sandbox: bash commands can write only inside the working directory, temp folders and package-manager caches; writes elsewhere fail with "Operation not permitted". The network is open.'] : []),
       `Date: ${c.env.date}`,
       `Model: ${c.model}${c.contextLength ? ` (context window ${c.contextLength.toLocaleString('en-US')} tokens)` : ''}`,
     ]
