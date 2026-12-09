@@ -24,7 +24,7 @@ describe('sandbox', () => {
     expect(linux.args).toEqual(expect.arrayContaining(['--ro-bind', '/', '--bind-try', '/w', '--', '/bin/bash', '-c', 'ls']))
   })
 
-  it('lets the workspace, temp folders, caches and extra folders be written', () => {
+  it.skipIf(process.platform === 'win32')('lets the workspace, temp folders, caches and extra folders be written', () => {
     const roots = writableRoots('/w', ['~/extra', 'relative/ignored'], '/home/u')
     expect(roots).toEqual(expect.arrayContaining(['/w', '/home/u/.npm', '/home/u/extra', path.resolve(os.tmpdir())]))
     expect(roots.some((r) => r.includes('relative'))).toBe(false)
