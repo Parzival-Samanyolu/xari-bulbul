@@ -215,6 +215,7 @@ export default {
   'settings.kw.destructive': 'silme zorla push',
   'settings.kw.rules': 'kurallar izinler',
   'settings.kw.denyRules': 'kurallar izinler engelle',
+  'settings.kw.afk': 'uzakta gözetimsiz afk',
   'settings.kw.savedKeys': 'api anahtarları token gizli anahtar zinciri',
   'settings.kw.keepLogins': 'tarayıcı profil çerezler',
   'settings.kw.savedLogins': 'oturumu kapat çerezler sil',

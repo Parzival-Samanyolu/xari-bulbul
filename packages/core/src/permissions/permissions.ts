@@ -81,9 +81,28 @@ const ASK_REASON: Record<ToolKind, string> = {
   other: 'Runs a tool that can make changes.',
 }
 
+/** What the user types to turn AFK mode on. */
+export const AFK_PHRASE = 'I will not be at my computer'
+
+export function isAfkPhrase(text: unknown): boolean {
+  return typeof text === 'string' && text.normalize('NFC').trim() === AFK_PHRASE
+}
+
+/** An approval AFK mode skipped, kept for the report at the end of the turn. */
+export interface AfkSkip {
+  tool: string
+  subject: string
+  reason: string
+}
+
+const MAX_AFK_SKIPS = 50
+
 export class Permissions {
   /** Rules granted with "always allow" during this session. */
   readonly sessionAllow: string[] = []
+  /** AFK mode lives only here: not in the config, so `update()` can't set it, and never saved. */
+  private afkOn = false
+  private afkSkips: AfkSkip[] = []
 
   constructor(
     private config: PermissionConfig,
@@ -92,6 +111,29 @@ export class Permissions {
 
   update(config: PermissionConfig) {
     this.config = config
+    if (config.mode !== 'auto') this.afkOn = false
+  }
+
+  /** Nobody is watching: approvals are skipped and nothing waits for an answer. Only in Full auto. */
+  get afk(): boolean {
+    return this.afkOn && this.config.mode === 'auto'
+  }
+
+  setAfk(on: boolean) {
+    this.afkOn = on && this.config.mode === 'auto'
+    if (!this.afkOn) this.afkSkips = []
+  }
+
+  /** The approvals AFK mode skipped since the last call. */
+  takeAfkSkips(): AfkSkip[] {
+    const out = this.afkSkips
+    this.afkSkips = []
+    return out
+  }
+
+  private skipAsk(tool: Tool, subject: string, reason: string): Verdict {
+    if (this.afkSkips.length < MAX_AFK_SKIPS) this.afkSkips.push({ tool: tool.name, subject: subject.slice(0, 200), reason })
+    return { decision: 'allow' }
   }
 
   get mode(): PermissionMode {
@@ -100,6 +142,7 @@ export class Permissions {
 
   setMode(mode: PermissionMode) {
     this.config = { ...this.config, mode }
+    if (mode !== 'auto') this.setAfk(false)
   }
 
   check(tool: Tool, subject: string): Verdict {
@@ -114,18 +157,18 @@ export class Permissions {
     if (tool.autoAllow) return { decision: 'allow' }
     const outside =
       tool.kind === 'edit' && !this.config.allowOutsideWorkspace && !isInside(this.cwd, resolvePath(this.cwd, subject))
-    if (outside) return { decision: 'ask', reason: 'Writes outside the workspace folder.' }
+    if (outside) return this.afk ? this.skipAsk(tool, subject, 'Writes outside the workspace folder') : { decision: 'ask', reason: 'Writes outside the workspace folder.' }
     // Shell commands that write outside the project ask too, in every mode, once at a time.
     const outsideExec = this.outsideExec(tool, subject)
     if (outsideExec) {
       if (allow.some((r) => ruleMatches(r, tool, subject, this.cwd))) return { decision: 'allow' }
-      return { decision: 'ask', reason: `${outsideExec}.` }
+      return this.afk ? this.skipAsk(tool, subject, outsideExec) : { decision: 'ask', reason: `${outsideExec}.` }
     }
     // Destructive commands ask even in auto mode; only a rule the user wrote in Settings skips that.
     const destructive = this.destructive(tool, subject)
     if (destructive) {
       if (allow.some((r) => ruleMatches(r, tool, subject, this.cwd))) return { decision: 'allow' }
-      return { decision: 'ask', reason: `${destructive}. This can't be undone.` }
+      return this.afk ? this.skipAsk(tool, subject, destructive) : { decision: 'ask', reason: `${destructive}. This can't be undone.` }
     }
     if ([...allow, ...this.sessionAllow].some((r) => ruleMatches(r, tool, subject, this.cwd))) return { decision: 'allow' }
     if (mode === 'auto') return { decision: 'allow' }

@@ -43,6 +43,8 @@ export interface ToolContext {
   runSubagent?(input: SubagentInput): Promise<ToolResult>
   /** Asks the user a question and waits for the answer; absent where nobody can answer (headless, subagents). */
   askUser?(question: UserQuestion): Promise<string>
+  /** In AFK mode: records the question and returns what to tell the model instead of asking; null when someone is watching. */
+  unattended?(question: UserQuestion): string | null
   /** Records a file's content before an edit tool changes it, so the turn can be reverted. `null` = it didn't exist. */
   checkpoint?(abs: string, before: string | null): void
   /** Run a quick syntax/lint check on files after editing them. */

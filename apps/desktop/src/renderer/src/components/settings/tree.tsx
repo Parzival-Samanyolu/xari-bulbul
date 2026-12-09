@@ -252,6 +252,7 @@ export const TABS: TabDef[] = [
           ['settings.safety.defaultMode', 'settings.kw.safetyMode'],
           ['settings.safety.confirmDestructive', 'settings.kw.destructive'],
           ['settings.safety.allowOutside'],
+          ['settings.safety.afk', 'settings.kw.afk'],
           ['settings.safety.alwaysAllow', 'settings.kw.rules'],
           ['settings.safety.alwaysDeny', 'settings.kw.denyRules'],
         ],

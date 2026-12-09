@@ -306,6 +306,7 @@ function registerIpc() {
   handle('agent.stop', () => c.stop())
   handle('agent.setModel', (ref) => c.setModel(ref))
   handle('agent.setMode', (mode) => c.setMode(mode))
+  handle('agent.setAfk', (on, phrase) => c.setAfk(on === true, typeof phrase === 'string' ? phrase : undefined))
   handle('agent.setMoa', (on) => c.setMoa(on))
   handle('agent.compact', () => c.compact())
   handle('agent.respond', (sessionId, id, answer) => c.respond(sessionId, id, answer))

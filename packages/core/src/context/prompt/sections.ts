@@ -14,6 +14,7 @@ export interface PromptEnvironment {
 export interface PromptContext {
   cwd: string
   mode: PermissionMode
+  afk?: boolean
   model: string
   contextLength?: number
   toolNames: string[]
@@ -216,7 +217,10 @@ You are in Plan mode. Only read-only tools are available; nothing may be changed
         return `# Mode: Auto-edit
 File edits inside the project are applied without asking. Shell commands still need the user's approval, so group related commands and explain any that are not obvious.`
       case 'auto':
-        return `# Mode: Full auto
+        return c.afk
+          ? `# Mode: Full auto, user away (AFK)
+The user is away and nobody is watching. Nothing asks for approval, including destructive commands and writes outside the project, and nobody can answer questions. Never ask and never wait: when a choice is open, pick the most reasonable option and keep going. Still avoid destructive or irreversible actions you do not need for the task, and prefer the reversible way. Deny rules still apply; a call they block stays blocked, so do not look for a way around it. Verify your work. At the end of your final reply, list every assumption you made and every risky action you took, under "Assumptions and skipped approvals".`
+          : `# Mode: Full auto
 Edits and commands run without asking, so be careful: you are trusted to act. Destructive commands and writes outside the project still ask the user. Verify your work before you report it.`
       default:
         return `# Mode: Ask

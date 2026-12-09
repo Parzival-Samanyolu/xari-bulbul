@@ -122,6 +122,8 @@ export default {
   },
   'chat.composer.mix': 'Qarışıq',
   'chat.composer.mixCount': 'Qarışıq · {count}',
+  'chat.composer.afk': 'AFK · söndür',
+  'chat.composer.afkTitle': 'AFK rejimi açıqdır: təsdiqlər və suallar ötürülür. Söndürmək üçün klikləyin.',
   'chat.composer.mode': 'İcazə rejimi',
   'chat.composer.modeTitle': 'İcazə rejimi (dəyişmək üçün Shift+Tab)',
   'chat.composer.interrupt': 'Gedən cavabı dayandırır və sizinkini göndərir',

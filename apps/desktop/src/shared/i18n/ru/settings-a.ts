@@ -215,6 +215,7 @@ export default {
   'settings.kw.destructive': 'удаление принудительный push',
   'settings.kw.rules': 'правила разрешения',
   'settings.kw.denyRules': 'правила разрешения блокировка',
+  'settings.kw.afk': 'нет на месте без присмотра afk',
   'settings.kw.savedKeys': 'api-ключи токены секреты связка ключей',
   'settings.kw.keepLogins': 'браузер профиль куки',
   'settings.kw.savedLogins': 'выход куки удалить',

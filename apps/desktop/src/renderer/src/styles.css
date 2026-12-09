@@ -1422,6 +1422,20 @@ kbd {
   border-color: var(--accent);
   color: var(--accent);
 }
+.chip.afk {
+  border-color: var(--danger);
+  color: var(--danger);
+  font-weight: 600;
+}
+.afk-enable {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.afk-enable > input {
+  flex: 1;
+  min-width: 0;
+}
 details.mixed {
   margin-top: 6px;
   font-size: 0.85em;

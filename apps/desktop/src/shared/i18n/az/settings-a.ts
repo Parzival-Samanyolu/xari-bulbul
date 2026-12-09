@@ -215,6 +215,7 @@ export default {
   'settings.kw.destructive': 'silmək məcburi push',
   'settings.kw.rules': 'qaydalar icazələr',
   'settings.kw.denyRules': 'qaydalar icazələr blok',
+  'settings.kw.afk': 'uzaqda nəzarətsiz afk',
   'settings.kw.savedKeys': 'api açarları tokenlər sirlər açar zənciri',
   'settings.kw.keepLogins': 'brauzer profil kukilər',
   'settings.kw.savedLogins': 'çıxış kukilər sil',

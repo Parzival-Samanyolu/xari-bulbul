@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  AFK_PHRASE,
   Agent,
   AccountCooldowns,
   ChatGptAuth,
@@ -10,6 +11,7 @@ import {
   accountOrder,
   activeAccountKey,
   hasAccountKey,
+  isAfkPhrase,
   providerAccounts,
   DEFAULT_ACCOUNT_ID,
   activeBot,
@@ -2175,6 +2177,34 @@ export class AppController {
     return this.state()
   }
 
+  /** Why AFK mode can't be on for the chat on screen, or null when it can. */
+  private afkBlocked(): AppState['afkBlocked'] {
+    const r = this.activeId ? this.agents.get(this.activeId) : undefined
+    if (!r) return 'chat'
+    const meta = r.agent.session.meta
+    if (meta.botId || meta.gateway || meta.lobbyId || this.unattended.has(meta.id) || this.automations.runs.bySession(meta.id)?.automationId) return 'chat'
+    if (r.permissions.mode !== 'auto' || this.mode !== 'auto') return 'mode'
+    return null
+  }
+
+  /** AFK mode for the chat on screen: kept only in memory, so closing the chat or quitting ends it. */
+  setAfk(on: boolean, phrase?: string): AppState {
+    const r = this.activeId ? this.agents.get(this.activeId) : undefined
+    if (!on) {
+      r?.permissions.setAfk(false)
+      this.pushState()
+      return this.state()
+    }
+    if (!isAfkPhrase(phrase)) throw new AppError('main.error.afkPhrase')
+    const blocked = this.afkBlocked()
+    if (blocked === 'chat' || !r) throw new AppError('main.error.afkChat')
+    if (blocked === 'mode') throw new AppError('main.error.afkMode')
+    r.permissions.setAfk(true)
+    log.info('agent', 'AFK mode turned on', { session: r.agent.session.meta.id })
+    this.pushState()
+    return this.state()
+  }
+
   private botMode(agent: Agent): PermissionMode | undefined {
     return activeBot(this.settings, agent.session.meta.botId)?.mode
   }
@@ -2446,6 +2476,9 @@ export class AppController {
       usage: this.usage.summary(this.agent?.session.meta.id ?? this.lobby?.session.meta.id),
       // The chat on screen may run in its bot's mode.
       mode: (this.activeId && this.agents.get(this.activeId)?.permissions.mode) || this.mode,
+      afk: (this.activeId && this.agents.get(this.activeId)?.permissions.afk) || false,
+      afkBlocked: this.afkBlocked(),
+      afkPhrase: AFK_PHRASE,
       running: this.agent?.running ?? this.lobby?.running ?? false,
       runningSessions: [...[...this.agents.entries()].filter(([, r]) => r.agent.running).map(([id]) => id), ...[...this.lobbies.entries()].filter(([, l]) => l.running).map(([id]) => id)],
       awaitingSessions: [...new Set([...this.pending.values(), ...this.questions.values()].map((p) => p.sessionId))],

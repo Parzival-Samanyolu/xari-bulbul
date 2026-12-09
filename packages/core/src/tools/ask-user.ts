@@ -20,6 +20,8 @@ export const askUserTool = defineTool({
   readOnly: true,
   subject: (i) => i.question,
   async execute(input, ctx) {
+    const unattended = ctx.unattended?.(input)
+    if (unattended) return { content: unattended }
     if (!ctx.askUser) return { content: 'Nobody can answer questions here. Decide yourself and say what you assumed.', isError: true }
     const answer = (await ctx.askUser(input)).trim()
     if (!answer) return { content: 'The user dismissed the question without answering. Decide yourself and say what you assumed.' }

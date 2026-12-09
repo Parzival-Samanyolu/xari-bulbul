@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { api } from '../../../lib/api'
 import { useT } from '../../../lib/i18n'
 import { modes } from '../../Composer'
 import { ListField, NumberField, Row, Section, TextField, Toggle } from '../../fields'
@@ -6,9 +8,11 @@ import { rich } from '../../../lib/rich'
 
 type HookKind = 'preTool' | 'postTool'
 
-export function SafetyPage({ app, save }: PageProps) {
+export function SafetyPage({ app, save, onState, onError }: PageProps) {
   const { t } = useT()
   const p = app.settings.permissions
+  const [phrase, setPhrase] = useState('')
+  const matches = phrase.normalize('NFC').trim() === app.afkPhrase
   return (
     <>
       <Section title={t('settings.safety.permissionMode')}>
@@ -28,6 +32,33 @@ export function SafetyPage({ app, save }: PageProps) {
         </Row>
         <Row label={t('settings.safety.allowOutside')} search="Allow edits outside the project folder" hint={t('settings.safety.allowOutsideHint')}>
           <Toggle label={t('settings.safety.allowOutside')} value={p.allowOutsideWorkspace} onChange={(v) => save((s) => ((s.permissions.allowOutsideWorkspace = v), s))} />
+        </Row>
+      </Section>
+      <Section title={t('settings.safety.afk')} description={t('settings.safety.afkIntro')}>
+        <Row label={t('settings.safety.afkThisChat')} search="AFK mode" hint={app.afk ? t('settings.safety.afkOnHint') : app.afkBlocked === 'chat' ? t('settings.safety.afkBlockedChat') : app.afkBlocked === 'mode' ? t('settings.safety.afkBlockedMode') : t('settings.safety.afkPhraseHint', { phrase: app.afkPhrase })} wide>
+          {app.afk ? (
+            <div>
+              <button className="btn" onClick={() => api.agent.setAfk(false).then(onState, onError)}>
+                {t('settings.safety.afkTurnOff')}
+              </button>
+            </div>
+          ) : (
+            <div className="afk-enable">
+              <input aria-label={t('settings.safety.afkPhraseLabel')} value={phrase} placeholder={app.afkPhrase} disabled={!!app.afkBlocked} autoComplete="off" spellCheck={false} onChange={(e) => setPhrase(e.target.value)} onPaste={(e) => e.preventDefault()} />
+              <button
+                className="btn danger"
+                disabled={!matches || !!app.afkBlocked}
+                onClick={() =>
+                  api.agent.setAfk(true, phrase).then((s) => {
+                    setPhrase('')
+                    onState(s)
+                  }, onError)
+                }
+              >
+                {t('settings.safety.afkTurnOn')}
+              </button>
+            </div>
+          )}
         </Row>
       </Section>
       <Section

@@ -122,6 +122,8 @@ export default {
   },
   'chat.composer.mix': 'Karışım',
   'chat.composer.mixCount': 'Karışım · {count}',
+  'chat.composer.afk': 'AFK · kapat',
+  'chat.composer.afkTitle': 'AFK modu açık: onaylar ve sorular atlanıyor. Kapatmak için tıklayın.',
   'chat.composer.mode': 'İzin modu',
   'chat.composer.modeTitle': 'İzin modu (değiştirmek için Shift+Tab)',
   'chat.composer.interrupt': 'Süren yanıtı durdurur ve sizinkini gönderir',

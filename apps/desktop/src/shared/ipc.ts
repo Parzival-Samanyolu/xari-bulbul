@@ -427,6 +427,12 @@ export interface AppState {
   folders: { path: string; sessions: SessionMeta[] }[]
   usage: UsageSummary
   mode: PermissionMode
+  /** AFK mode is on for the chat on screen (never saved). */
+  afk: boolean
+  /** Why AFK mode can't be turned on for the chat on screen: its mode isn't Full auto, or it's a bot, gateway, lobby or automation chat. */
+  afkBlocked: 'mode' | 'chat' | null
+  /** What to type to turn it on. */
+  afkPhrase: string
   /** Whether the chat shown in the window is working. */
   running: boolean
   /** Every chat with a turn in progress, in any folder. */
@@ -595,6 +601,8 @@ export interface HarnessApi {
     stop(): Promise<void>
     setModel(ref: ModelRef): Promise<AppState>
     setMode(mode: PermissionMode): Promise<AppState>
+    /** AFK mode for the chat on screen; turning it on needs the phrase, checked in the main process. */
+    setAfk(on: boolean, phrase?: string): Promise<AppState>
     /** Mixture of Agents on or off for the chat on screen. */
     setMoa(on: boolean): Promise<AppState>
     compact(): Promise<boolean>

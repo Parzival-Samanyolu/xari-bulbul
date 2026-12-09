@@ -357,6 +357,11 @@ export function Composer({ app, onState, onError, onOpenPicker, onUndo }: Props)
                   {mixing ? t('chat.composer.mixCount', { count: moa.proposers.length }) : t('chat.composer.mix')}
                 </button>
             )}
+              {app.afk && (
+                <button className="chip afk" onClick={() => api.agent.setAfk(false).then(onState, onError)} title={t('chat.composer.afkTitle')}>
+                  {t('chat.composer.afk')}
+                </button>
+              )}
               <div className="modes" title={t('chat.composer.modeTitle')}>
                 {MODE_LIST.map((m) => (
                   <button key={m.id} aria-pressed={app.mode === m.id} className={`mode mode-${m.id} ${app.mode === m.id ? 'on' : ''}`} title={m.hint} onClick={() => api.agent.setMode(m.id).then(onState, onError)}>

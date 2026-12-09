@@ -148,6 +148,8 @@ export default {
   },
   'chat.composer.mix': 'Смесь',
   'chat.composer.mixCount': 'Смесь · {count}',
+  'chat.composer.afk': 'AFK · выключить',
+  'chat.composer.afkTitle': 'Режим AFK включён: подтверждения и вопросы пропускаются. Нажмите, чтобы выключить.',
   'chat.composer.mode': 'Режим разрешений',
   'chat.composer.modeTitle': 'Режим разрешений (Shift+Tab — переключить)',
   'chat.composer.interrupt': 'Останавливает текущий ответ и отправляет ваше сообщение',

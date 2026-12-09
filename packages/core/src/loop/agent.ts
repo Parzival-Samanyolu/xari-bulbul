@@ -8,7 +8,7 @@ import { RepeatGuard, repeatNudge } from './repetition.js'
 import { runHooks, type HookOutcome } from './hooks.js'
 import { applyReview, reviewExchange, type MemoryFact } from '../memory/review.js'
 import type { MemoryStore } from '../memory/store.js'
-import type { Permissions, PermissionAnswer } from '../permissions/permissions.js'
+import type { AfkSkip, Permissions, PermissionAnswer } from '../permissions/permissions.js'
 import type { ProviderRegistry } from '../providers/registry.js'
 import { isContextOverflow } from '../providers/http.js'
 import { hasImages, isImageUnsupported, withoutImages } from './images.js'
@@ -95,6 +95,8 @@ interface Draft {
 
 /** Review nudges allowed in one turn. */
 const MAX_REVIEWS = 2
+/** Questions and skipped approvals listed in one AFK review. */
+const MAX_AFK_NOTES = 20
 /** Edited files remembered per turn for the resume note. */
 const MAX_TOUCHED = 200
 
@@ -210,6 +212,9 @@ export class Agent {
   private unchecked = new Set<string>()
   private editedThisTurn = false
   private askedUser = false
+  /** Questions ask_user did not put to the user in AFK mode this turn, and approvals AFK mode skipped, for the end-of-turn review. */
+  private afkQuestions: string[] = []
+  private afkSkips: AfkSkip[] = []
   /** Whether this instance has started a turn; the first one after loading a chat gets a resume note. */
   private started = false
   readonly jobs: JobRegistry
@@ -441,6 +446,7 @@ export class Agent {
     return buildSystemPrompt({
       cwd: this.session.meta.cwd,
       mode: this.o.permissions.mode,
+      afk: this.o.permissions.afk,
       model: ref.modelId,
       instructionFiles: this.settings.agent.projectInstructionFiles,
       customInstructions: this.settings.agent.customInstructions,
@@ -673,13 +679,16 @@ export class Agent {
     let reason: TurnEndReason = 'max_steps'
     this.warnedNoTools = false
     this.env = gatherEnvironment(this.session.meta.cwd, { shell: this.settings.agent.shell })
-    this.reminders.startTurn(this.o.permissions.mode)
+    this.reminders.startTurn(this.o.permissions.mode, this.o.permissions.afk)
     this.repeats.startTurn()
     this.repeatNote = null
     this.failedCalls = []
     this.unchecked = new Set()
     this.editedThisTurn = false
     this.askedUser = false
+    this.afkQuestions = []
+    this.afkSkips = []
+    if (!this.o.subagent) this.o.permissions.takeAfkSkips()
     this.skipped = new Set()
     this.session.turn = { state: 'running', at: Date.now() }
     this.session.touched = {}
@@ -818,6 +827,7 @@ export class Agent {
     const summary = this.o.usage.summary(this.usageId)
     const notes = this.reminders.collect({
       mode: this.o.permissions.mode,
+      afk: this.o.permissions.afk,
       todos: this.session.todos ?? [],
       hasTodoTool: this.activeTools().some((t) => t.name === 'todo_write'),
       budget: [
@@ -847,7 +857,9 @@ export class Agent {
     const edited = canCheck ? [...this.unchecked].filter(isCodePath).map((f) => path.relative(cwd, f) || f) : []
     const askBack =
       !this.o.subagent && this.o.permissions.mode !== 'plan' && !this.askedUser && (this.editedThisTurn || open.length > 0) && asksToContinue(finalText)
-    if (!open.length && !failed.length && !edited.length && !askBack) return null
+    if (!this.o.subagent) this.afkSkips.push(...this.o.permissions.takeAfkSkips())
+    const afkNotes = this.o.permissions.afk && !this.o.subagent ? this.afkNotes() : []
+    if (!open.length && !failed.length && !edited.length && !askBack && !afkNotes.length) return null
     const parts = ['[Automatic check before you finish]']
     if (open.length) parts.push(`These checklist items are not completed:\n${open.map((t) => `- ${t.content} (${t.status})`).join('\n')}`)
     if (failed.length) parts.push(`These tool calls failed:\n${failed.map((f) => `- ${f}`).join('\n')}`)
@@ -861,8 +873,19 @@ export class Agent {
       parts.push(`You edited ${list} but ran no command afterwards. Run the project's checks, or say why you can't.`)
     }
     if (askBack) parts.push("Don't ask whether to continue. Keep going, or use ask_user if you really need a decision.")
-    const key = JSON.stringify([open.map((t) => [t.content, t.status]), failed, edited, askBack])
+    if (afkNotes.length) {
+      parts.push(
+        `The user is away. End your final reply with a section titled "Assumptions and skipped approvals" that lists each of these, so they can check them when they are back:\n${afkNotes.map((n) => `- ${n}`).join('\n')}`,
+      )
+    }
+    const key = JSON.stringify([open.map((t) => [t.content, t.status]), failed, edited, askBack, afkNotes])
     return { text: parts.join('\n\n'), key }
+  }
+
+  /** What AFK mode decided for the user this turn: questions it answered itself and approvals it skipped. */
+  private afkNotes(): string[] {
+    const skips = this.afkSkips.map((s) => `Ran without approval (${s.reason}): ${s.tool} ${s.subject}`)
+    return [...this.afkQuestions.map((q) => `Question not asked: ${q}`), ...skips].slice(0, MAX_AFK_NOTES)
   }
 
   /** Gives every tool call of the last assistant message a result, e.g. after the app stopped mid-turn, so the next request is valid. */
@@ -1145,6 +1168,11 @@ export class Agent {
       notes: this.o.notes,
       runSubagent: this.o.subagent ? undefined : (input) => this.runSubagent(callId, input, signal),
       askUser: this.o.askUser && !this.o.subagent ? (q) => this.o.askUser!({ ...q, callId }) : undefined,
+      unattended: (q) => {
+        if (!this.o.permissions.afk) return null
+        if (this.afkQuestions.length < MAX_AFK_NOTES) this.afkQuestions.push(`${q.question} (options: ${q.options.join(' / ')})`)
+        return 'Nobody is watching: the user is away and cannot answer. Pick the most reasonable option yourself (your recommended one if you gave one), carry on, and list this choice as an assumption at the end of your final reply.'
+      },
       checkpoint: (abs, before) => this.checkpoint(abs, before),
       checkAfterEdit: this.settings.tools.checkAfterEdit,
       checkTimeoutSec: this.settings.tools.checkTimeoutSec,

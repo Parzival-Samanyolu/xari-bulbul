@@ -3,11 +3,12 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Agent, type AgentEvent } from '../src/loop/agent.js'
 import { destructiveReason } from '../src/permissions/destructive.js'
-import { Permissions } from '../src/permissions/permissions.js'
+import { AFK_PHRASE, Permissions, isAfkPhrase } from '../src/permissions/permissions.js'
 import { ProviderRegistry } from '../src/providers/registry.js'
 import type { StreamEvent } from '../src/providers/types.js'
 import { newSession } from '../src/sessions/store.js'
 import { defaultSettings } from '../src/settings/schema.js'
+import { importSettings } from '../src/settings/transfer.js'
 import { bashTool } from '../src/tools/bash.js'
 import { builtinTools } from '../src/tools/index.js'
 import { UsageTracker } from '../src/usage/tracker.js'
@@ -115,7 +116,7 @@ describe('permissions for destructive commands', () => {
 const call = (id: string, name: string, args: object): StreamEvent => ({ type: 'tool_call', call: { id, name, arguments: JSON.stringify(args) } })
 const text = (t: string): StreamEvent => ({ type: 'text', delta: t })
 
-async function setup(script: ConstructorParameters<typeof MockProvider>[0], answer: 'allow' | 'deny' = 'allow') {
+async function setup(script: ConstructorParameters<typeof MockProvider>[0], answer: 'allow' | 'deny' = 'allow', afk = false) {
   const dir = tmpDir()
   const provider = new MockProvider(script)
   const registry = new ProviderRegistry([], () => undefined)
@@ -124,17 +125,27 @@ async function setup(script: ConstructorParameters<typeof MockProvider>[0], answ
   const settings = defaultSettings()
   settings.permissions.mode = 'auto'
   const events: AgentEvent[] = []
+  const permissions = new Permissions(settings.permissions, dir)
+  permissions.setAfk(afk)
+  const asked: string[] = []
   const agent = new Agent({
     session: newSession(dir, { providerId: 'mock', modelId: 'm' }),
     registry,
     tools: builtinTools(),
     settings,
     usage: new UsageTracker(null),
-    permissions: new Permissions(settings.permissions, dir),
-    askPermission: async () => ({ type: answer }),
+    permissions,
+    askPermission: async () => {
+      asked.push('permission')
+      return { type: answer }
+    },
+    askUser: async (q) => {
+      asked.push(q.question)
+      return 'whatever'
+    },
     onEvent: (e) => events.push(e),
   })
-  return { dir, agent, provider, events }
+  return { dir, agent, provider, events, permissions, asked }
 }
 
 const todos = (...s: ('pending' | 'in_progress' | 'completed')[]) => ({ todos: s.map((status, i) => ({ content: `step ${i + 1}`, status })) })
@@ -326,5 +337,110 @@ describe('end-of-turn review ignores recovered failures', () => {
     await agent.send('x')
     expect(fs.existsSync(path.join(dir, 'late.txt'))).toBe(true)
     expect(provider.requests).toHaveLength(4)
+  })
+})
+
+describe('AFK mode', () => {
+  const auto = { ...base, mode: 'auto' as const }
+  const outside = process.platform === 'win32' ? 'C:\\elsewhere\\a.txt' : '/elsewhere/a.txt'
+
+  it('only turns on with the exact phrase check done by the caller, and only in Full auto', () => {
+    expect(isAfkPhrase(AFK_PHRASE)).toBe(true)
+    expect(isAfkPhrase(`  ${AFK_PHRASE}\n`)).toBe(true)
+    expect(isAfkPhrase('i will not be at my computer')).toBe(false)
+    expect(isAfkPhrase(undefined)).toBe(false)
+    const p = new Permissions({ ...base, mode: 'acceptEdits' }, cwd)
+    p.setAfk(true)
+    expect(p.afk).toBe(false)
+    expect(p.check(bashTool, 'rm a').decision).toBe('ask')
+  })
+
+  it('allows destructive commands, shell writes outside the folder and edits outside it, and records them', () => {
+    const p = new Permissions(auto, cwd)
+    p.setAfk(true)
+    expect(p.check(bashTool, 'rm old_draft_v2_FINAL.txt').decision).toBe('allow')
+    expect(p.check(bashTool, 'echo hi > /etc/hosts').decision).toBe('allow')
+    const writeTool = builtinTools().find((t) => t.name === 'write_file')!
+    expect(p.check(writeTool, outside).decision).toBe('allow')
+    const skips = p.takeAfkSkips()
+    expect(skips.map((s) => s.tool)).toEqual(['bash', 'bash', 'write_file'])
+    expect(p.takeAfkSkips()).toEqual([])
+  })
+
+  it('still denies what a deny rule blocks', () => {
+    const p = new Permissions({ ...auto, deny: ['bash(rm *)'] }, cwd)
+    p.setAfk(true)
+    expect(p.check(bashTool, 'rm a').decision).toBe('deny')
+  })
+
+  it('survives a settings update in Full auto and ends outside it', () => {
+    const p = new Permissions(auto, cwd)
+    p.setAfk(true)
+    p.update({ ...auto, allow: ['bash(ls*)'] })
+    expect(p.afk).toBe(true)
+    p.update({ ...auto, mode: 'ask' })
+    expect(p.afk).toBe(false)
+    p.update(auto)
+    expect(p.afk).toBe(false)
+  })
+
+  it('ends when the mode changes, and does not touch Plan mode', () => {
+    const p = new Permissions(auto, cwd)
+    p.setAfk(true)
+    p.setMode('plan')
+    expect(p.afk).toBe(false)
+    expect(p.check(bashTool, 'rm a').decision).toBe('deny')
+    p.setMode('auto')
+    expect(p.afk).toBe(false)
+    expect(p.check(bashTool, 'rm a').decision).toBe('ask')
+  })
+
+  it('never asks the user a question, and the review lists the assumptions and skipped approvals', async () => {
+    const { dir, agent, provider, asked, permissions } = await setup(
+      [
+        [call('1', 'ask_user', { question: 'Which database?', options: ['SQLite', 'Postgres'] })],
+        [call('2', 'bash', { command: 'rm keep.txt' })],
+        [text('Done.')],
+        [text('Assumptions and skipped approvals: SQLite.')],
+      ],
+      'allow',
+      true,
+    )
+    fs.writeFileSync(path.join(dir, 'keep.txt'), 'x')
+    expect(await agent.send('set it up')).toBe('done')
+    expect(asked).toEqual([])
+    expect(fs.existsSync(path.join(dir, 'keep.txt'))).toBe(false)
+    const answer = provider.requests[1].messages.find((m) => m.role === 'tool')!
+    expect(answer.content).toMatch(/Nobody is watching/)
+    expect(provider.requests[0].messages[0].content).toMatch(/user away \(AFK\)/)
+    expect(provider.requests).toHaveLength(4)
+    const review = provider.requests[3].messages.at(-1)!
+    expect(review.content).toMatch(/Assumptions and skipped approvals/)
+    expect(review.content).toMatch(/Question not asked: Which database\?/)
+    expect(review.content).toMatch(/Ran without approval \(Deletes files: keep\.txt\): bash rm keep\.txt/)
+    expect(permissions.takeAfkSkips()).toEqual([])
+  })
+
+  it('adds no review when nothing was skipped, and asks normally when not AFK', async () => {
+    const quiet = await setup([[text('Done.')]], 'allow', true)
+    await quiet.agent.send('hi')
+    expect(quiet.provider.requests).toHaveLength(1)
+
+    const watched = await setup([[call('1', 'ask_user', { question: 'Which?', options: ['a', 'b'] })], [text('Done.')]])
+    await watched.agent.send('hi')
+    expect(watched.asked).toEqual(['Which?'])
+  })
+})
+
+describe('AFK mode and imported settings', () => {
+  it('cannot be carried by a settings file', () => {
+    const current = defaultSettings()
+    const res = importSettings({ afk: true, permissions: { mode: 'auto', afk: true, afkOn: true }, app: { afk: true } }, current)
+    expect(res.ok).toBe(true)
+    if (res.ok) {
+      expect(JSON.stringify(res.settings)).not.toMatch(/afk/i)
+      const p = new Permissions(res.settings.permissions, cwd)
+      expect(p.afk).toBe(false)
+    }
   })
 })
