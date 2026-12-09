@@ -3,6 +3,7 @@ import path from 'node:path'
 import { compactionSplit, estimateTokens, summarize } from '../context/compact.js'
 import { buildSystemPrompt, gatherEnvironment, type PromptEnvironment } from '../context/system-prompt.js'
 import { Reminders } from './reminders.js'
+import { asksToContinue, isCodePath } from './askback.js'
 import { RepeatGuard, repeatNudge } from './repetition.js'
 import { runHooks, type HookOutcome } from './hooks.js'
 import { applyReview, reviewExchange, type MemoryFact } from '../memory/review.js'
@@ -25,6 +26,7 @@ import { SESSION_SEARCH_TOOL } from '../tools/session-search.js'
 import { USER_EXT_DIR, projectExtDir, type Skill } from '../extensions/loader.js'
 import { JobRegistry } from '../tools/jobs.js'
 import { BROWSER_READ_TOOL, BROWSER_TOOL, BrowserHost, findBrowser, type BrowserAccess } from '../tools/browser.js'
+import { resolvePath } from '../tools/types.js'
 import { SEARCH_KEY_ID, type WebSearchConfig } from '../tools/web-search.js'
 import { TASK_TOOL } from '../tools/task.js'
 import { ASK_USER_TOOL } from '../tools/ask-user.js'
@@ -89,6 +91,19 @@ interface Draft {
   content: string
   reasoning: string
   extra?: Record<string, unknown>
+}
+
+/** Review nudges allowed in one turn. */
+const MAX_REVIEWS = 2
+/** Edited files remembered per turn for the resume note. */
+const MAX_TOUCHED = 200
+
+function fileMtime(abs: string): number | null {
+  try {
+    return fs.statSync(abs).mtimeMs
+  } catch {
+    return null
+  }
 }
 
 /** Files larger than this aren't kept for undo. */
@@ -191,6 +206,12 @@ export class Agent {
   private registry: ProviderRegistry
   /** Tool calls that failed (not denied, not retried successfully) this turn, for the end-of-turn review. */
   private failedCalls: string[] = []
+  /** Code files edited this turn with no command run since, for the end-of-turn review. */
+  private unchecked = new Set<string>()
+  private editedThisTurn = false
+  private askedUser = false
+  /** Whether this instance has started a turn; the first one after loading a chat gets a resume note. */
+  private started = false
   readonly jobs: JobRegistry
   private env: PromptEnvironment | undefined
   private readonly reminders = new Reminders()
@@ -539,7 +560,9 @@ export class Agent {
     if (images && this.registry.cachedModel(this.model.providerId, this.model.modelId)?.supportsImages === false) {
       this.emit({ type: 'notice', level: 'warn', text: `${this.model.modelId} can't see images, so they are left out of what it's sent. Pick a vision model with ⌘/Ctrl+K.` })
     }
-    const note = this.session.pendingNote
+    this.repairInterrupted()
+    const note = [this.session.pendingNote, this.started || this.o.subagent ? undefined : this.resumeNote()].filter(Boolean).join('\n\n')
+    this.started = true
     this.session.pendingNote = undefined
     this.push({ role: 'user', content: text, ...(files ? { files } : {}), ...(images ? { images } : {}), ...(note ? { note } : {}) })
     this.turnAt = this.session.messages.length - 1
@@ -552,6 +575,8 @@ export class Agent {
    */
   async retry(): Promise<TurnEndReason> {
     if (this.abort) throw new Error('Agent is already running')
+    this.started = true
+    this.repairInterrupted()
     const last = this.session.messages.at(-1)
     if (last?.role === 'assistant' && !last.toolCalls?.length && last.content.endsWith('[interrupted]')) this.session.messages.pop()
     const end = this.session.messages.at(-1)
@@ -652,9 +677,16 @@ export class Agent {
     this.repeats.startTurn()
     this.repeatNote = null
     this.failedCalls = []
+    this.unchecked = new Set()
+    this.editedThisTurn = false
+    this.askedUser = false
     this.skipped = new Set()
+    this.session.turn = { state: 'running', at: Date.now() }
+    this.session.touched = {}
+    this.save()
     await this.loadModelInfo()
-    let reviewed = false
+    let nudges = 0
+    let lastReview = ''
     try {
       for (let step = 0; step < this.settings.agent.maxStepsPerTurn; step++) {
         // Stop may come between steps (during a review nudge, model info, or compaction).
@@ -685,12 +717,13 @@ export class Agent {
           break
         }
         if (!toolCalls.length) {
-          const review = reviewed ? null : this.reviewPrompt()
-          if (review) {
+          const review = nudges < MAX_REVIEWS ? this.reviewPrompt(draft?.content ?? this.lastAssistantText()) : null
+          // The same reasons twice means the model already answered them; don't loop.
+          if (review && review.key !== lastReview) {
             if (draft) this.pushDraft(draft)
-            // One nudge per turn: finish the rest, or say plainly what was skipped.
-            reviewed = true
-            this.push({ role: 'user', content: review, synthetic: 'review' })
+            nudges++
+            lastReview = review.key
+            this.push({ role: 'user', content: review.text, synthetic: 'review' })
             continue
           }
           if (draft) await this.finishMixed(draft, abort.signal)
@@ -743,6 +776,7 @@ export class Agent {
       }
     } finally {
       this.abort = null
+      this.session.turn = { state: reason, at: Date.now() }
       this.save()
       this.emit({ type: 'turn_end', reason })
     }
@@ -799,18 +833,75 @@ export class Agent {
     this.push({ role: 'user', content, synthetic: 'reminder' })
   }
 
-  /** What the model should account for before ending the turn, or null if nothing. */
-  private reviewPrompt(): string | null {
+  private lastAssistantText(): string {
+    const m = this.session.messages.at(-1)
+    return m?.role === 'assistant' ? m.content : ''
+  }
+
+  /** What the model should account for before ending the turn (with a key naming the reasons), or null if nothing. */
+  private reviewPrompt(finalText: string): { text: string; key: string } | null {
     const open = this.unfinishedTodos()
     const failed = [...new Set(this.failedCalls)]
-    if (!open.length && !failed.length) return null
+    const canCheck = !this.o.subagent && this.o.permissions.mode !== 'plan' && this.activeTools().some((t) => t.name === 'bash')
+    const cwd = this.session.meta.cwd
+    const edited = canCheck ? [...this.unchecked].filter(isCodePath).map((f) => path.relative(cwd, f) || f) : []
+    const askBack =
+      !this.o.subagent && this.o.permissions.mode !== 'plan' && !this.askedUser && (this.editedThisTurn || open.length > 0) && asksToContinue(finalText)
+    if (!open.length && !failed.length && !edited.length && !askBack) return null
     const parts = ['[Automatic check before you finish]']
     if (open.length) parts.push(`These checklist items are not completed:\n${open.map((t) => `- ${t.content} (${t.status})`).join('\n')}`)
     if (failed.length) parts.push(`These tool calls failed:\n${failed.map((f) => `- ${f}`).join('\n')}`)
-    parts.push(
-      'Finish what you still can. For anything you cannot do, say so plainly in your final reply: which step, why, and what you did instead. Do not claim everything is done. Update the checklist to match.',
+    if (open.length || failed.length) {
+      parts.push(
+        'Finish what you still can. For anything you cannot do, say so plainly in your final reply: which step, why, and what you did instead. Do not claim everything is done. Update the checklist to match.',
+      )
+    }
+    if (edited.length) {
+      const list = edited.length > 5 ? `${edited.slice(0, 5).join(', ')} and ${edited.length - 5} more` : edited.join(', ')
+      parts.push(`You edited ${list} but ran no command afterwards. Run the project's checks, or say why you can't.`)
+    }
+    if (askBack) parts.push("Don't ask whether to continue. Keep going, or use ask_user if you really need a decision.")
+    const key = JSON.stringify([open.map((t) => [t.content, t.status]), failed, edited, askBack])
+    return { text: parts.join('\n\n'), key }
+  }
+
+  /** Gives every tool call of the last assistant message a result, e.g. after the app stopped mid-turn, so the next request is valid. */
+  private repairInterrupted() {
+    const msgs = this.session.messages
+    let i = msgs.length - 1
+    while (i >= 0 && msgs[i].role === 'tool') i--
+    const m = msgs[i]
+    if (m?.role !== 'assistant' || !m.toolCalls?.length) return
+    const answered = new Set(msgs.slice(i + 1).map((t) => (t.role === 'tool' ? t.toolCallId : '')))
+    for (const c of m.toolCalls) {
+      if (!answered.has(c.id)) this.push({ role: 'tool', toolCallId: c.id, name: c.name, content: 'Interrupted: the app stopped before this call finished.' })
+    }
+  }
+
+  /** A note about a turn that didn't finish, for the first message after the chat was loaded. Null when it ended normally. */
+  private resumeNote(): string | null {
+    const turn = this.session.turn
+    if (!turn || turn.state === 'done') return null
+    const ended: Record<string, string> = {
+      running: 'cut off: the app stopped while it was running',
+      aborted: 'stopped by the user',
+      error: 'stopped by an error',
+      max_steps: 'stopped at the step limit',
+      repeating: 'stopped because the same call kept repeating',
+      budget: 'stopped by the budget limit',
+    }
+    const lines = [`The previous turn did not finish: it was ${ended[turn.state] ?? turn.state}.`]
+    const touched = Object.entries(this.session.touched ?? {})
+    const cwd = this.session.meta.cwd
+    const changed = touched.filter(([f, m]) => fileMtime(f) !== m).map(([f]) => path.relative(cwd, f) || f)
+    if (touched.length) lines.push(`Files it changed: ${touched.slice(-10).map(([f]) => path.relative(cwd, f) || f).join(', ')}.`)
+    if (changed.length) lines.push(`Changed on disk since (or missing): ${changed.slice(0, 10).join(', ')}.`)
+    const open = this.unfinishedTodos()
+    if (open.length) lines.push(`Open checklist items:\n${open.map((t) => `- ${t.content} (${t.status})`).join('\n')}`)
+    lines.push(
+      "If the user's message continues that task, check the files against the last step you verified, recheck anything that changed, and continue without asking the user to restate it. Otherwise, follow the new message.",
     )
-    return parts.join('\n\n')
+    return lines.join('\n')
   }
 
   /**
@@ -1201,6 +1292,7 @@ export class Agent {
         else if (!result.isError) this.failedCalls = this.failedCalls.filter((f) => f !== key)
       }
       if (!result.isError) this.reminders.afterTool(call.name, tool?.kind, input, this.session.meta.cwd)
+      if (label && !denied) this.trackEffect(tool, input, result)
       if (result.display) (this.session.displays ??= {})[call.id] = result.display
       if (denied) (this.session.denied ??= []).push(call.id)
       this.emit({ type: 'tool_end', callId: call.id, name: call.name, result, durationMs, denied })
@@ -1273,6 +1365,23 @@ export class Agent {
     const post = signal.aborted ? null : await this.hooks('post', tool, subject, input, signal, result)
     if (post?.append) result = { ...result, content: `${result.content}\n\n${post.append}` }
     await finish(result)
+  }
+
+  /** Notes which files this turn edited and whether a command has run since, for the review and the resume note. */
+  private trackEffect(tool: Tool | undefined, input: unknown, result: ToolResult) {
+    if (tool?.name === ASK_USER_TOOL) this.askedUser = true
+    if (tool?.kind === 'exec' && !(input as { run_in_background?: unknown } | undefined)?.run_in_background) this.unchecked.clear()
+    const p = (input as { path?: unknown } | undefined)?.path
+    if (tool?.kind !== 'edit' || result.isError || typeof p !== 'string') return
+    const abs = resolvePath(this.session.meta.cwd, p)
+    this.editedThisTurn = true
+    this.unchecked.add(abs)
+    const touched = (this.session.touched ??= {})
+    const m = fileMtime(abs)
+    delete touched[abs]
+    if (m !== null) touched[abs] = m
+    const keys = Object.keys(touched)
+    if (keys.length > MAX_TOUCHED) delete touched[keys[0]]
   }
 
   /** Runs the user's pre/post tool hooks from settings, reporting failures as notices. */

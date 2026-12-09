@@ -3,6 +3,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { ChatMessage, ModelRef, TodoItem } from '../types.js'
 import type { ToolDisplay } from '../tools/types.js'
+import type { TurnEndReason } from '../loop/agent.js'
 
 export interface SessionMeta {
   id: string
@@ -40,6 +41,10 @@ export interface Session {
   undone?: UndoneTurn[]
   /** A note for the model, sent with the next user message (e.g. files the user reverted). */
   pendingNote?: string
+  /** How the latest turn is going or ended; anything but 'done' means it didn't finish. */
+  turn?: { state: 'running' | TurnEndReason; at: number }
+  /** Files the latest turn edited (absolute path → mtime after the edit), to spot changes after a crash. */
+  touched?: Record<string, number>
   /** Usage of the last request, used to decide when to compact. */
   lastPromptTokens?: number
 }

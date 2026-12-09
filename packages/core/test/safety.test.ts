@@ -186,6 +186,135 @@ describe('end-of-turn review', () => {
   })
 })
 
+describe('review of unchecked edits', () => {
+  const edit = (id: string, file: string) => call(id, 'write_file', { path: file, content: 'x' })
+
+  it('asks for checks after a code edit with no command run', async () => {
+    const { agent, provider } = await setup([[edit('1', 'a.ts')], [text('Done.')], [text('No test runner here.')]])
+    await agent.send('add it')
+    expect(provider.requests).toHaveLength(3)
+    expect(provider.requests[2].messages.at(-1)!.content).toMatch(/edited a\.ts but ran no command afterwards/)
+  })
+
+  it('stays quiet when a command ran after the edit, and still reports it when it failed', async () => {
+    const { agent, provider } = await setup([
+      [edit('1', 'a.ts')],
+      [call('2', 'bash', { command: 'grep -q nothing a.ts' })],
+      [text('Done.')],
+      [text('The grep found nothing.')],
+    ])
+    await agent.send('add it')
+    expect(provider.requests).toHaveLength(4)
+    const review = provider.requests[3].messages.at(-1)!.content
+    expect(review).toMatch(/These tool calls failed:[\s\S]*grep -q nothing/)
+    expect(review).not.toMatch(/ran no command/)
+  })
+
+  it('stays quiet when a passing command ran after the edit', async () => {
+    const { agent, provider } = await setup([[edit('1', 'a.ts')], [call('2', 'bash', { command: 'true' })], [text('Done.')]])
+    await agent.send('add it')
+    expect(provider.requests).toHaveLength(3)
+  })
+
+  it('asks again when a later edit follows the check', async () => {
+    const { agent, provider } = await setup([
+      [edit('1', 'a.ts')],
+      [call('2', 'bash', { command: 'true' })],
+      [edit('3', 'b.ts')],
+      [text('Done.')],
+      [text('Could not run checks.')],
+    ])
+    await agent.send('x')
+    expect(provider.requests).toHaveLength(5)
+    expect(provider.requests[4].messages.at(-1)!.content).toMatch(/edited b\.ts/)
+  })
+
+  it('ignores docs-only edits', async () => {
+    const { agent, provider } = await setup([[edit('1', 'notes.md')], [text('Done.')]])
+    await agent.send('write notes')
+    expect(provider.requests).toHaveLength(2)
+  })
+
+  it('does not run a command nudge in plan mode', async () => {
+    const { agent, provider } = await setup([[text('Here is the plan.')]])
+    agent['o'].permissions.setMode('plan')
+    agent['unchecked'].add('/x/a.ts')
+    await agent.send('plan it')
+    expect(provider.requests).toHaveLength(1)
+  })
+
+  it('does not nudge twice for the same reasons', async () => {
+    const { agent, provider } = await setup([[edit('1', 'a.ts')], [text('Done.')], [text('Still done.')]])
+    await agent.send('x')
+    expect(provider.requests).toHaveLength(3)
+  })
+})
+
+describe('asking whether to continue', () => {
+  const edit = call('1', 'write_file', { path: 'notes.md', content: 'x' })
+
+  it('nudges when the reply after an edit asks permission to go on', async () => {
+    const { agent, provider } = await setup([[edit], [text('Part one is done. Should I continue with part two?')], [text('Finished part two.')]])
+    await agent.send('do both parts')
+    expect(provider.requests).toHaveLength(3)
+    expect(provider.requests[2].messages.at(-1)!.content).toMatch(/Don't ask whether to continue/)
+  })
+
+  it('leaves a plain answer alone', async () => {
+    const { agent, provider } = await setup([[edit], [text('Done. The notes are in notes.md.')]])
+    await agent.send('write notes')
+    expect(provider.requests).toHaveLength(2)
+  })
+
+  it('does not nudge a question when nothing was edited', async () => {
+    const { agent, provider } = await setup([[text('Shall I proceed with the refactor?')]])
+    await agent.send('how would you refactor it?')
+    expect(provider.requests).toHaveLength(1)
+  })
+})
+
+describe('resuming an unfinished turn', () => {
+  it('repairs a dangling tool call and adds a resume note', async () => {
+    const { dir, agent, provider } = await setup([[text('Continuing.')], [text('Nothing else is open.')]])
+    const file = path.join(dir, 'a.ts')
+    fs.writeFileSync(file, 'changed since')
+    agent.session.messages.push(
+      { role: 'user', content: 'build it' },
+      { role: 'assistant', content: '', toolCalls: [{ id: 'c1', name: 'bash', arguments: '{"command":"npm test"}' }] },
+    )
+    agent.session.turn = { state: 'running', at: 1 }
+    agent.session.touched = { [file]: 1 }
+    agent.session.todos = [{ content: 'run tests', status: 'pending' }]
+    await agent.send('continue')
+    const sent = provider.requests[0].messages
+    const result = sent.find((m) => m.role === 'tool')!
+    expect(result.content).toMatch(/Interrupted: the app stopped/)
+    const idx = sent.indexOf(result)
+    expect(sent[idx - 1].role).toBe('assistant')
+    const user = sent.at(-1)!
+    expect(user.content).toBe('continue')
+    expect(JSON.stringify(provider.requests[0])).toMatch(/did not finish[\s\S]*a\.ts[\s\S]*run tests[\s\S]*without asking the user to restate/)
+    expect(agent.session.turn?.state).toBe('done')
+  })
+
+  it('adds no note after a finished turn or for an old session', async () => {
+    const a = await setup([[text('Hi.')]])
+    a.agent.session.turn = { state: 'done', at: 1 }
+    await a.agent.send('next')
+    expect(JSON.stringify(a.provider.requests[0])).not.toMatch(/did not finish/)
+    const b = await setup([[text('Hi.')]])
+    await b.agent.send('next')
+    expect(JSON.stringify(b.provider.requests[0])).not.toMatch(/did not finish/)
+  })
+
+  it('records the edited files and the way the turn ended', async () => {
+    const { dir, agent } = await setup([[call('1', 'write_file', { path: 'a.md', content: 'x' })], [text('Done.')]])
+    await agent.send('x')
+    expect(Object.keys(agent.session.touched!)).toEqual([path.join(dir, 'a.md')])
+    expect(agent.session.turn?.state).toBe('done')
+  })
+})
+
 describe('end-of-turn review ignores recovered failures', () => {
   it('clears a failure once the same call succeeds', async () => {
     const { dir, agent, provider } = await setup([
