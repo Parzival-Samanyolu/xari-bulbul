@@ -3,8 +3,8 @@
 #   makepkg -si
 pkgname=xari-bulbul-bin
 _pkgname=xari-bulbul
-_appimage="XariBulbul-5.9.0-linux-x86_64.AppImage"
-pkgver=5.9.0
+_appimage="XariBulbul-5.10.0-linux-x86_64.AppImage"
+pkgver=5.10.0
 pkgrel=1
 pkgdesc='Desktop AI coding agent for OpenRouter, Ollama and any OpenAI-compatible provider'
 arch=('x86_64')
@@ -16,7 +16,7 @@ conflicts=("$_pkgname")
 options=('!strip' '!debug')
 source=("$_appimage::$url/releases/download/v$pkgver/$_appimage")
 noextract=("$_appimage")
-sha256sums=('39b100169b5533437485377c357fc3edaa165eddab99262a495b9ac0ba63c4cd')
+sha256sums=('fde0a663fadbedcae2ce2c19a245b6b6253a91c6c7aacb4bcbe1ca705aa435c6')
 
 prepare() {
   cd "$srcdir"
