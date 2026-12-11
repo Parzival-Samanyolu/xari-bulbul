@@ -79,6 +79,8 @@ import {
   whisperModelPath,
   pushRecent,
   parseSettings,
+  patchLiveSettings,
+  readLiveSettings,
   saveSettingsFile,
   exportSettings,
   importSettings,
@@ -153,6 +155,7 @@ import type { KnownChild } from './resources'
 import { EDITION } from '../shared/edition'
 import { Automations } from './automations'
 import { Scheduler } from './scheduler'
+import { settingsTools, type SettingsToolHost } from './settings-tools'
 import { SecretStore } from './secrets'
 import { Terminals } from './terminals'
 
@@ -267,6 +270,8 @@ export class AppController {
       whatsappBridge?: string
       /** Called with `appearance.language` when it changes, so main's menus and dialogs follow. */
       onLanguage?: (setting: string) => void
+      /** Called after settings changed from inside a chat (the agent's settings tool), so main can apply desktop-level ones. */
+      onSettingsChanged?: () => void
     } = {},
   ) {
     this.paths = {
@@ -484,6 +489,20 @@ export class AppController {
       } else if (id && before !== after) r.permissions.setMode(after ?? this.mode)
     }
     return this.state()
+  }
+
+  /** The slice of settings an agent may read: see `readLiveSettings`. */
+  getLiveSettings(): ReturnType<typeof readLiveSettings> {
+    return readLiveSettings(this.settings)
+  }
+
+  /** Applies a live-settings patch like the Settings page would: validated, saved, agents updated, window told. Throws, changing nothing, on a bad patch. */
+  async updateLiveSettings(patch: unknown): Promise<ReturnType<typeof readLiveSettings>> {
+    const next = patchLiveSettings(this.settings, patch)
+    await this.setSettings(next)
+    this.pushState()
+    this.opts.onSettingsChanged?.()
+    return this.getLiveSettings()
   }
 
   /** Defaults for everything; keys, chats, this machine's folders and plugin MCP servers stay. */
@@ -865,15 +884,42 @@ export class AppController {
     })
   }
 
+  /** A chat the user types in themselves, on this machine: not a bot, gateway, lobby, automation or subagent. */
+  private isLocalPrimaryChat(meta: SessionMeta): boolean {
+    return !meta.botId && !meta.gateway && !meta.lobbyId && !this.unattended.has(meta.id) && !this.automations.runs.bySession(meta.id)?.automationId
+  }
+
+  private settingsHost(id: string): SettingsToolHost {
+    const chat = () => {
+      const r = this.agents.get(id)
+      return r && !this.removed.has(id) && this.isLocalPrimaryChat(r.agent.session.meta) ? r : undefined
+    }
+    return {
+      allowed: () => !!chat(),
+      writeBlocked: () => (chat()?.permissions.afk ? 'Nobody is watching this chat (AFK mode), so settings are not changed.' : null),
+      read: () => this.getLiveSettings(),
+      patch: async (patch) => {
+        await this.updateLiveSettings(patch)
+      },
+    }
+  }
+
+  /** `base` plus read_settings / patch_settings when `session` is a chat that may have them. */
+  private withSettingsTools(session: SessionMeta, base: Tool[], schedule = false): Tool[] {
+    if (schedule || !this.isLocalPrimaryChat(session)) return base
+    const own = settingsTools(this.settingsHost(session.id))
+    return [...base.filter((t) => !own.some((o) => o.name === t.name)), ...own]
+  }
+
   /** Built-in tools, then this folder's extensions, then MCP tools; later duplicates are skipped. */
   private applyTools() {
     this.tools = assembleTools(this.ext.tools, this.mcp.tools()).tools
     for (const r of this.agents.values()) {
       // Extensions belong to a folder; chats in other folders keep theirs but get current MCP tools.
       if (r.agent.session.meta.cwd.normalize('NFC') === this.workspace) {
-        r.agent.updateSettings(this.settings, this.tools)
+        r.agent.updateSettings(this.settings, this.withSettingsTools(r.agent.session.meta, this.tools))
         r.agent.setSkills(this.ext.skills)
-      } else r.agent.updateSettings(this.settings, [...r.agent.availableTools.filter((t) => t.source !== 'mcp'), ...this.mcp.tools()])
+      } else r.agent.updateSettings(this.settings, this.withSettingsTools(r.agent.session.meta, [...r.agent.availableTools.filter((t) => t.source !== 'mcp'), ...this.mcp.tools()]))
     }
   }
 
@@ -1344,7 +1390,8 @@ export class AppController {
 
   private extensionsInfo(): ExtensionsInfo {
     return {
-      tools: this.tools.map((t) => ({ name: t.name, description: t.description, source: t.source ?? 'builtin', readOnly: t.readOnly, kind: t.kind, plugin: t.plugin })),
+      // The settings tools are given per chat, but listed so they can be turned off like any other tool.
+      tools: [...this.tools, ...settingsTools({ allowed: () => false, writeBlocked: () => null, read: () => null, patch: async () => {} })].map((t) => ({ name: t.name, description: t.description, source: t.source ?? 'builtin', readOnly: t.readOnly, kind: t.kind, plugin: t.plugin })),
       commands: [...BUILTIN_COMMANDS, ...this.commandsOf(this.ext).map((c) => ({ name: c.name, description: c.description, source: c.source, plugin: c.plugin, skill: c.skill }))],
       errors: this.ext.errors,
       userDir: USER_EXT_DIR,
@@ -1565,7 +1612,7 @@ export class AppController {
     const agent = new Agent({
       session,
       registry: this.registry,
-      tools: own?.tools ?? this.tools,
+      tools: this.withSettingsTools(session.meta, own?.tools ?? this.tools, !!schedule),
       settings: this.settings,
       usage: this.usage,
       permissions,

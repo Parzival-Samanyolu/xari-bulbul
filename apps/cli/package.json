@@ -1,6 +1,6 @@
 {
   "name": "@harness/cli",
-  "version": "5.10.0",
+  "version": "5.11.0",
   "description": "Xarı in the terminal: the same agent as the desktop app, with the same chats and settings",
   "license": "MIT AND Apache-2.0",
   "private": true,
