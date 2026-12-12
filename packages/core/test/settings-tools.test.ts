@@ -13,6 +13,7 @@ function setup(over: Partial<SettingsToolHost> = {}) {
     patch: async (p) => {
       calls.push(p)
       settings = patchLiveSettings(settings, p)
+      return readLiveSettings(settings)
     },
     ...over,
   }
@@ -31,11 +32,29 @@ describe('settings tools', () => {
     for (const path of ['permissions', 'providers', 'mcp', 'gateways', 'hooks', 'permissions.allow']) expect((await run(read, { path }, c)).isError).toBe(true)
   })
 
-  it('patch_settings applies an allowed patch and answers without any state', async () => {
+  it('patch_settings applies an allowed patch and returns only the saved fields', async () => {
     const { patch, c, settings } = setup()
     const out = await run(patch, { patch: { appearance: { theme: 'dark' } } }, c)
-    expect(out).toEqual({ content: 'Settings updated: appearance.theme' })
+    expect(JSON.parse(out.content)).toEqual({ saved: { 'appearance.theme': 'dark' } })
     expect(settings().appearance.theme).toBe('dark')
+  })
+
+  it('creates and updates a bot without returning its unrelated persona', async () => {
+    const { patch, c, settings } = setup()
+    const change = (bot: object) => run(patch, { patch: { bots: { reviewer: bot } } }, c)
+    const created = await change({ name: 'Reviewer', persona: 'Review code' })
+    expect(JSON.parse(created.content).saved['bots.reviewer.name']).toBe('Reviewer')
+    const updated = await change({ muted: true })
+    expect(JSON.parse(updated.content)).toEqual({ saved: { 'bots.reviewer.muted': true } })
+    expect(settings().bots.filter((b) => b.id === 'reviewer')).toMatchObject([
+      { persona: 'Review code', muted: true, tools: [], skills: [], memory: 'off', mode: 'ask' },
+    ])
+  })
+
+  it('reports the saved value rather than echoing the request', async () => {
+    const { patch, c } = setup({ patch: async () => ({ appearance: { theme: 'system' } }) })
+    const out = await run(patch, { patch: { appearance: { theme: 'dark' } } }, c)
+    expect(JSON.parse(out.content).saved['appearance.theme']).toBe('system')
   })
 
   it('patch_settings rejects anything outside the allowlist and changes nothing', async () => {

@@ -10,7 +10,7 @@ export interface SettingsToolHost {
   /** Why a write can't happen right now (nobody watching, …), or null. */
   writeBlocked(): string | null
   read(): unknown
-  patch(patch: unknown): Promise<void>
+  patch(patch: unknown): Promise<unknown>
 }
 
 const NOT_HERE = 'App settings can only be read and changed from your own chats in the app.'
@@ -29,7 +29,7 @@ export function patchPaths(patch: unknown, prefix = ''): string[] {
 export function pickPath(value: unknown, dotted: string): unknown {
   let cur = value
   for (const key of dotted.split('.').filter(Boolean)) {
-    if (!isObject(cur) || !(key in cur)) return undefined
+    if (!isObject(cur) || !Object.hasOwn(cur, key)) return undefined
     cur = cur[key]
   }
   return cur
@@ -75,7 +75,8 @@ export function settingsTools(host: SettingsToolHost): Tool[] {
     description:
       "Change the app's settings. `patch` is a partial object in the shape read_settings returns, merged into the current settings, " +
       'for example {"appearance":{"theme":"dark"}}. Read the current values with read_settings first. ' +
-      'Only what read_settings shows can be changed; the persona and name of a bot that has tools, memory or an automatic mode cannot. ' +
+      'Use bots keyed by id to update a bot or create a new one (ask mode, no tools, skills or memory). ' +
+      'Privileged bots cannot be renamed, given a new persona or re-enabled here. Returns saved values keyed by dotted path. ' +
       'It changes what the user sees and how the app behaves, so only change what the user asked for, and say what you changed. ' +
       'Anything else, or an invalid value, is rejected and nothing is changed.',
     parameters: {
@@ -99,12 +100,16 @@ export function settingsTools(host: SettingsToolHost): Tool[] {
       if (!available(host, ctx)) return { content: NOT_HERE, isError: true }
       const blocked = host.writeBlocked()
       if (blocked) return { content: blocked, isError: true }
+      let state: unknown
       try {
-        await host.patch(input.patch)
+        state = await host.patch(input.patch)
       } catch (e) {
         return { content: `Settings not changed: ${(e as Error).message}`, isError: true }
       }
-      return { content: `Settings updated: ${patchPaths(input.patch).join(', ')}` }
+      const paths = patchPaths(input.patch).filter((path) => !isObject(pickPath(input.patch, path)))
+      const saved = Object.fromEntries(paths.map((path) => [path, pickPath(state, path) ?? null]))
+      const content = JSON.stringify({ saved })
+      return { content: content.length <= MAX_READ_CHARS ? content : JSON.stringify({ updated: true, message: 'Use read_settings with a narrower path to verify saved values.' }) }
     },
     source: 'builtin',
   }

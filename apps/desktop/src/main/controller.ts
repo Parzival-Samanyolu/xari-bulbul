@@ -898,9 +898,7 @@ export class AppController {
       allowed: () => !!chat(),
       writeBlocked: () => (chat()?.permissions.afk ? 'Nobody is watching this chat (AFK mode), so settings are not changed.' : null),
       read: () => this.getLiveSettings(),
-      patch: async (patch) => {
-        await this.updateLiveSettings(patch)
-      },
+      patch: (patch) => this.updateLiveSettings(patch),
     }
   }
 
