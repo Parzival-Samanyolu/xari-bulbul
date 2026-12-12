@@ -8,23 +8,9 @@ import { BotAvatar, botColor } from './Bots'
 
 type Bot = Settings['bots'][number]
 
-/**
- * How a bot's face moves in the chat on screen: thinking while it works, talking while text
- * streams, a short hop when a reply finishes, idle otherwise. Switching chats never hops.
- */
-export function useBotMood(sessionId: string | undefined, running: boolean, talking: boolean): BotMood {
-  const [hop, setHop] = useState(false)
-  const was = useRef({ id: sessionId, running })
-  useEffect(() => {
-    const prev = was.current
-    was.current = { id: sessionId, running }
-    if (prev.id !== sessionId || running) return setHop(false)
-    if (!prev.running) return
-    setHop(true)
-    const t = setTimeout(() => setHop(false), 900)
-    return () => clearTimeout(t)
-  }, [sessionId, running])
-  return running ? (talking ? 'talking' : 'thinking') : hop ? 'happy' : 'idle'
+/** How a bot's face moves in the chat on screen: thinking while it works, talking while text streams, idle otherwise. */
+export function useBotMood(running: boolean, talking: boolean): BotMood {
+  return running ? (talking ? 'talking' : 'thinking') : 'idle'
 }
 
 interface Props {
@@ -51,7 +37,7 @@ export function BotHeader({ app, bot, running, talking, awaiting, onState, onErr
   const threads = app.bots.find((r) => r.id === bot.id)?.threads ?? []
   // A fresh chat with nothing said yet: a new conversation would be the same.
   const fresh = (app.session?.messages.length ?? 0) === 0
-  const mood = useBotMood(current, running, talking)
+  const mood = useBotMood(running, talking)
   const model = app.session?.meta.model
   const state = !bot.enabled
     ? { kind: 'off', text: t('bots.panel.off') }
@@ -102,7 +88,8 @@ export function BotHeader({ app, bot, running, talking, awaiting, onState, onErr
   return (
     <header className={`bot-head ${bot.enabled ? '' : 'off'}`} style={{ '--bot': botColor(bot) } as CSSProperties}>
       <button className="bot-head-face" title={t('bots.editNamed', { name: bot.name })} aria-label={t('bots.editNamed', { name: bot.name })} onClick={() => onEditBot(bot.id)}>
-        <BotAvatar app={app} bot={bot} size={36} mood={bot.enabled ? mood : undefined} />
+        {/* Keyed by chat: opening another one never replays what happened in it. */}
+        <BotAvatar key={current} app={app} bot={bot} size={36} mood={bot.enabled ? mood : undefined} reacts={bot.enabled && current ? { sessions: [current], awaiting } : undefined} />
       </button>
       <span className="bot-head-text">
         <span className="bot-head-top">

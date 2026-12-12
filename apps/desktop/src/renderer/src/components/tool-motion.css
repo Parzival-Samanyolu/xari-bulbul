@@ -1,0 +1,118 @@
+/* Tool card status and motion. Only opacity and transform animate, so nothing here changes layout. */
+
+.tool {
+  transition: border-color 0.18s ease-out;
+}
+
+/* The status keeps a steady width, so the subject doesn't jump when a card changes state. */
+.tool-state {
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 7.5em;
+}
+.tool-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  animation: tool-status-in 0.16s ease-out;
+}
+.tool-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  line-height: 1;
+}
+.tool-status-label {
+  display: inline-block;
+}
+.tool-status-label::first-letter {
+  text-transform: uppercase;
+}
+.tool-status-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.tool-state[data-state='ok'] .tool-glyph {
+  color: var(--ok);
+}
+.tool-state[data-state='error'] .tool-glyph,
+.tool-state[data-state='denied'] .tool-glyph {
+  color: var(--danger);
+}
+.tool-state[data-state='awaiting'] .tool-glyph {
+  font-size: 0.7em;
+  animation: tool-wait 1.8s ease-in-out infinite;
+}
+
+.approval,
+.tool-output.tail {
+  animation: tool-reveal 0.18s ease-out;
+}
+
+/* Shown while the reader is scrolled up and something waits for them below. */
+.tool-jump {
+  position: sticky;
+  bottom: 0;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.tool-jump-btn {
+  position: absolute;
+  bottom: 14px;
+  pointer-events: auto;
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--panel);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.2);
+  animation: tool-reveal 0.18s ease-out;
+}
+
+@keyframes tool-status-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tool-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tool-wait {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool,
+  .tool-status,
+  .approval,
+  .tool-output.tail,
+  .tool-jump-btn {
+    animation: none;
+    transition: none;
+  }
+  .tool-state[data-state='awaiting'] .tool-glyph {
+    animation: none;
+  }
+  .tool-glyph .spinner {
+    animation: none;
+  }
+}

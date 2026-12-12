@@ -1,13 +1,41 @@
 import type { CSSProperties } from 'react'
 import { botFace, DEFAULT_BOT_COLOR } from '@harness/core/bots'
 import type { AppState, Settings } from '../../../shared/ipc'
+import { useBotReaction } from './avatar-motion'
 import { BotFaceView, type BotMood } from './BotFace'
 
 type Bot = Settings['bots'][number]
 
-/** A bot's face. Decorative: the name is always shown or announced next to it. */
-export function BotAvatar({ app, bot, size = 28, mood }: { app: AppState; bot: Bot; size?: number; mood?: BotMood }) {
+/** The chats a face reacts to, and whether one of them waits on an answer. */
+export interface BotReacts {
+  sessions: readonly string[]
+  awaiting: boolean
+}
+
+/**
+ * A bot's face. Decorative: the name is always shown or announced next to it. With `reacts` it also
+ * leans in when a chat starts work, looks up while one needs an answer and nods when one succeeds.
+ */
+export function BotAvatar({ app, bot, size = 28, mood, reacts }: { app: AppState; bot: Bot; size?: number; mood?: BotMood; reacts?: BotReacts }) {
+  if (reacts) return <ReactiveAvatar app={app} bot={bot} size={size} mood={mood} reacts={reacts} />
   return <BotFaceView face={botFace(bot.name, bot.avatar)} size={size} image={app.botAvatars[bot.id]} fallback={bot.name.trim().charAt(0).toUpperCase()} mood={mood} />
+}
+
+function ReactiveAvatar({ app, bot, size, mood, reacts }: { app: AppState; bot: Bot; size: number; mood?: BotMood; reacts: BotReacts }) {
+  const { reaction, enter } = useBotReaction(reacts.sessions, reacts.awaiting)
+  // A face that stays still between reactions still needs its moving frame while one plays.
+  const shown = mood ?? (reaction ? 'idle' : undefined)
+  return (
+    <BotFaceView
+      face={botFace(bot.name, bot.avatar)}
+      size={size}
+      image={app.botAvatars[bot.id]}
+      fallback={bot.name.trim().charAt(0).toUpperCase()}
+      mood={shown}
+      reaction={shown ? reaction : undefined}
+      enter={enter}
+    />
+  )
 }
 
 /** The bot's color, for its header and selection accents. */

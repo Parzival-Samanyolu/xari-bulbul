@@ -1,0 +1,168 @@
+/*
+ * Bot reactions (avatar-motion.ts): a short pose on top of a face's mood.
+ *   lean   work started: leans in toward the screen, then settles
+ *   lookup a chat needs an answer: face and eyes turn up, held until it is answered
+ *   nod    work succeeded: two small dips with the eyes closed, then settles
+ * They are selected by data-react on .bot-anim (BotFace.tsx). The selectors carry an extra class
+ * so they outrank the mood rules in styles.css whatever the load order. Pixel faces move in
+ * whole steps like their other motion. With reduced motion nothing moves: each reaction is a still
+ * pose that the hook shows briefly (lean, nod) or holds (lookup).
+ */
+.bot-anim.bot-react {
+  --react-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --pose-lean: rotate(6deg) scale(1.07);
+  --pose-look: translateY(calc(var(--px) * -0.5)) rotate(-5deg) scaleY(1.05);
+  --pose-nod: translateY(var(--px)) scaleY(0.96);
+}
+.bot-anim.bot-react .bf-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.bot-anim.bot-react[data-react='lean'] > .bot-face {
+  animation: bot-react-lean 0.7s var(--react-ease) 1 both;
+}
+
+.bot-anim.bot-react[data-react='nod'] > .bot-face {
+  animation: bot-react-nod 0.75s var(--react-ease) 1 both;
+}
+.bot-anim.bot-react[data-react='nod'] .bf-eye {
+  animation: bot-react-squint 0.75s var(--react-ease) 1 both;
+}
+
+/* Held while the chat waits: the pose is the resting state, the movement only brings it in. */
+.bot-anim.bot-react[data-react='lookup'] > .bot-face {
+  animation: none;
+  transform: var(--pose-look);
+}
+.bot-anim.bot-react[data-react='lookup'] .bf-eye {
+  animation: none;
+  transform: translateY(-30%);
+}
+.bot-anim.bot-react[data-react='lookup'][data-enter] > .bot-face {
+  animation: bot-react-look 0.45s var(--react-ease) 1 both;
+}
+.bot-anim.bot-react[data-react='lookup'][data-enter] .bf-eye {
+  animation: bot-react-eyes-up 0.3s var(--react-ease) 0.1s 1 both;
+}
+
+.bot-anim.bot-react[data-kind='pixel'][data-react='lean'] > .bot-face,
+.bot-anim.bot-react[data-kind='pixel'][data-react='nod'] > .bot-face,
+.bot-anim.bot-react[data-kind='pixel'][data-react='lookup'][data-enter] > .bot-face {
+  animation-timing-function: steps(1, end);
+}
+.bot-anim.bot-react[data-kind='pixel'][data-react='nod'] .bf-eye {
+  animation-timing-function: steps(1, end);
+}
+
+/* A pixel sparkle on a nod, like the one after a finished reply. */
+.bot-anim.bot-react[data-kind='pixel'][data-react='nod']::after {
+  animation: bot-react-sparkle 0.75s steps(1, end) 1 both;
+}
+
+@keyframes bot-react-lean {
+  0% {
+    transform: none;
+  }
+  20% {
+    transform: rotate(3deg) scale(1.03);
+  }
+  40%,
+  70% {
+    transform: var(--pose-lean);
+  }
+  85% {
+    transform: rotate(3deg) scale(1.03);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes bot-react-nod {
+  0% {
+    transform: none;
+  }
+  15% {
+    transform: translateY(calc(var(--px) * 1.5)) scaleY(0.95);
+  }
+  35% {
+    transform: none;
+  }
+  55% {
+    transform: var(--pose-nod);
+  }
+  75%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes bot-react-squint {
+  0%,
+  80% {
+    transform: scaleY(0.45);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes bot-react-look {
+  0% {
+    transform: none;
+  }
+  100% {
+    transform: var(--pose-look);
+  }
+}
+@keyframes bot-react-eyes-up {
+  0% {
+    transform: none;
+  }
+  100% {
+    transform: translateY(-30%);
+  }
+}
+@keyframes bot-react-sparkle {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+    transform: scale(0.67);
+  }
+  45%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  85%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: no movement, only the pose. These beat the blanket rule in styles.css. */
+@media (prefers-reduced-motion: reduce) {
+  .bot-anim.bot-react[data-react] > .bot-face,
+  .bot-anim.bot-react[data-react] .bf-eye,
+  .bot-anim.bot-react[data-kind='pixel'][data-react='nod']::after {
+    animation: none !important;
+  }
+  .bot-anim.bot-react[data-react='lean'] > .bot-face {
+    transform: var(--pose-lean) !important;
+  }
+  .bot-anim.bot-react[data-react='lookup'] > .bot-face {
+    transform: var(--pose-look) !important;
+  }
+  .bot-anim.bot-react[data-react='lookup'] .bf-eye {
+    transform: translateY(-30%) !important;
+  }
+  .bot-anim.bot-react[data-react='nod'] > .bot-face {
+    transform: var(--pose-nod) !important;
+  }
+  .bot-anim.bot-react[data-react='nod'] .bf-eye {
+    transform: scaleY(0.45) !important;
+  }
+  .bot-anim.bot-react[data-kind='pixel'][data-react='nod']::after {
+    opacity: 1 !important;
+  }
+}

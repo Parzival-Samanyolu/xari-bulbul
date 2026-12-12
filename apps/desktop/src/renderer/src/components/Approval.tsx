@@ -19,8 +19,8 @@ export function Approval({ request, onAnswer }: Props) {
   const input = request.input as Record<string, unknown>
 
   useEffect(() => {
-    allowRef.current?.focus()
-    allowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    // No scrolling: the chat follows new output only while pinned to the bottom, and leaves a reader's place alone.
+    allowRef.current?.focus({ preventScroll: true })
   }, [])
 
   const deny = () => onAnswer({ type: 'deny', feedback: note.trim() || undefined })

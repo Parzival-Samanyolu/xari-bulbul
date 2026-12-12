@@ -15,8 +15,7 @@ export function Question({ request, onAnswer }: Props) {
   const first = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    first.current?.focus()
-    first.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    first.current?.focus({ preventScroll: true })
   }, [])
 
   const toggle = (o: string) => setPicked((p) => (p.includes(o) ? p.filter((x) => x !== o) : [...p, o]))

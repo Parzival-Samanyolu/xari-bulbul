@@ -92,7 +92,7 @@ export function Sidebar({ app, onState, onError, onSettings, onAutomations, onCh
     if (!menu) return
     menuRef.current?.querySelector('button')?.focus()
     const onDown = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node) && e.target !== trigger.current) closeMenu(false)
+      if (!menuRef.current?.contains(e.target as Node) && !trigger.current?.contains(e.target as Node)) closeMenu(false)
     }
     window.addEventListener('mousedown', onDown)
     return () => window.removeEventListener('mousedown', onDown)
@@ -198,8 +198,7 @@ export function Sidebar({ app, onState, onError, onSettings, onAutomations, onCh
               </span>
               <span className="sr-only">{t('bots.sidebar.openAFolder')}</span>
             </button>
-            {menu && (
-              <div className="menu" role="menu" ref={menuRef} onKeyDown={onMenuKey}>
+            <div className="menu" role="menu" inert={!menu} ref={menuRef} onKeyDown={onMenuKey}>
                 <button role="menuitem" onClick={() => pick(() => api.workspace.pick())}>
                   {t('bots.sidebar.openFolder')}
                 </button>
@@ -214,8 +213,7 @@ export function Sidebar({ app, onState, onError, onSettings, onAutomations, onCh
                     <span className="muted small"> {w}</span>
                   </button>
                 ))}
-              </div>
-            )}
+            </div>
           </div>
 
           <button
