@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { killTree } from './jobs.js'
+import { sandboxCommand } from './sandbox.js'
 import { resolveShell } from './shell.js'
 
 export interface ShellRun {
@@ -26,14 +27,17 @@ export interface ShellRunOptions {
   onData?: (chunk: string) => void
   /** Keep at most this many characters of each stream (the tail matters most). */
   maxChars?: number
+  /** Run inside the OS sandbox, writing only to these folders. */
+  sandbox?: string[]
 }
 
 /** Runs one command in a fresh shell, killing its whole process tree on timeout or abort. */
 export function runShell(command: string, o: ShellRunOptions): Promise<ShellRun> {
   const shell = resolveShell(o.shell)
   const cap = o.maxChars ?? 1_000_000
+  const run = o.sandbox ? sandboxCommand(shell.cmd, shell.args(command), o.sandbox) : { cmd: shell.cmd, args: shell.args(command) }
   return new Promise((resolve) => {
-    const child = spawn(shell.cmd, shell.args(command), {
+    const child = spawn(run.cmd, run.args, {
       cwd: o.cwd,
       env: o.env ?? process.env,
       detached: process.platform !== 'win32',

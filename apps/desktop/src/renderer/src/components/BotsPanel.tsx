@@ -119,8 +119,8 @@ export function BotsPanel({ app, onState, onError, onEditBot, onEditLobby, onCha
                     }}
                   >
                     <span className="bot-row-face">
-                      {/* A working bot's face wobbles; the others stay still. */}
-                      <BotAvatar app={app} bot={b} size={34} mood={status === 'working' ? 'thinking' : undefined} />
+                      {/* A working bot's face wobbles and the others stay still, except for a lean, a look up or a nod. */}
+                      <BotAvatar app={app} bot={b} size={34} mood={status === 'working' ? 'thinking' : undefined} reacts={b.enabled ? { sessions: row.threads.map((th) => th.id), awaiting: row.awaiting } : undefined} />
                       <span className={`bot-status ${status}`} aria-hidden />
                     </span>
                     <span className="bot-row-text">

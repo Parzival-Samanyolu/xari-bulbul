@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerSaveBlocker, screen, session, shell, systemPreferences, type WebContents } from 'electron'
-import { Telemetry, defaultScrubContext, telemetryUrl } from '@harness/core'
+import { LocalApi, LocalApiError, Telemetry, defaultScrubContext, scrubLocalApiEnv, telemetryUrl } from '@harness/core'
 import { IPC_EVENT, type RendererError, type TrackEvent, type UiEvent } from '../shared/ipc'
 import { encodeAppError } from '../shared/app-error'
 import { EDITION } from '../shared/edition'
@@ -18,6 +18,8 @@ let win: BrowserWindow | null = null
 let controller: AppController
 /** Share info. Made once the data folder is known; sends only while the user allows it and after first-run setup. */
 let telemetry: Telemetry | null = null
+/** The opt-in local settings API (Unix socket / named pipe); null unless started with --local-api or HARNESS_LOCAL_API=1. */
+let localApi: LocalApi | null = null
 
 /** Page ids and step names from the renderer: short slugs only. */
 const SLUG = /^[a-z0-9_.-]{1,40}$/
@@ -106,6 +108,31 @@ async function settingsChanged<T>(p: Promise<T> | T): Promise<T> {
   return r
 }
 
+/** Starts the local settings API. The controller validates, saves, updates agents and tells the window; the app state it returns stays inside. */
+async function startLocalApi() {
+  const api = new LocalApi({
+    dataDir: app.getPath('userData'),
+    log: (level, message) => log[level]('local-api', message),
+    handlers: {
+      getLiveSettings: () => controller.getLiveSettings(),
+      updateLiveSettings: async (patch) => {
+        try {
+          await controller.updateLiveSettings(patch)
+        } catch (e) {
+          if (e instanceof AppError) throw new LocalApiError(400, 'invalid_settings', e.message)
+          throw e
+        }
+      },
+    },
+  })
+  try {
+    await api.start()
+    localApi = api
+  } catch (e) {
+    log.error('local-api', `Could not start: ${errText(e)}`)
+  }
+}
+
 /** Menus, dialogs and notifications follow `appearance.language`: at startup and on every change. */
 function languageChanged(setting: string) {
   setMainLanguage(setting)
@@ -144,7 +171,8 @@ function isAppUrl(url: string | undefined): boolean {
   try {
     const u = new URL(url)
     if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) return u.origin === new URL(process.env.ELECTRON_RENDERER_URL).origin
-    return u.protocol === 'file:' && `${u.origin}${u.pathname}` === pathToFileURL(path.join(__dirname, '../renderer/index.html')).href
+    // A file: URL's origin is "null", so compare paths.
+    return u.protocol === 'file:' && path.normalize(fileURLToPath(u)) === path.join(__dirname, '../renderer/index.html')
   } catch {
     return false
   }
@@ -305,6 +333,7 @@ function registerIpc() {
   handle('agent.stop', () => c.stop())
   handle('agent.setModel', (ref) => c.setModel(ref))
   handle('agent.setMode', (mode) => c.setMode(mode))
+  handle('agent.setAfk', (on, phrase) => c.setAfk(on === true, typeof phrase === 'string' ? phrase : undefined))
   handle('agent.setMoa', (on) => c.setMoa(on))
   handle('agent.compact', () => c.compact())
   handle('agent.respond', (sessionId, id, answer) => c.respond(sessionId, id, answer))
@@ -454,8 +483,13 @@ if (process.platform === 'win32') app.setAppUserModelId('dev.xaribulbul.app')
 // Separate profile for development/testing: HARNESS_DATA_DIR=/tmp/harness pnpm dev. Set before the
 // single-instance lock, which is per profile, so a test copy can run next to the installed app.
 if (process.env.HARNESS_DATA_DIR) app.setPath('userData', path.resolve(process.env.HARNESS_DATA_DIR))
+// Opt-in local API. The request is read once and the variable removed, so no child process (shell
+// tool, MCP server, terminal) sees it; the token itself never goes into the environment.
+const localApiRequested = process.argv.includes('--local-api') || process.env.HARNESS_LOCAL_API === '1'
+scrubLocalApiEnv()
 // One copy at a time: a second launch focuses the open window instead.
-if (!app.requestSingleInstanceLock()) app.quit()
+const gotInstanceLock = app.requestSingleInstanceLock()
+if (!gotInstanceLock) app.quit()
 app.on('second-instance', () => {
   if (!win || win.isDestroyed()) return
   if (win.isMinimized()) win.restore()
@@ -498,7 +532,7 @@ app.whenReady().then(async () => {
     ready: () => !!controller?.getSettings().app.onboarded,
     scrub: defaultScrubContext(app.getAppPath()),
   })
-  controller = new AppController(app.getPath('userData'), app.getVersion(), send, notify, { telemetry, shareInfoOff: !url, whatsappBridge: whatsappBridgeSource(), onLanguage: languageChanged })
+  controller = new AppController(app.getPath('userData'), app.getVersion(), send, notify, { telemetry, shareInfoOff: !url, whatsappBridge: whatsappBridgeSource(), onLanguage: languageChanged, onSettingsChanged: () => applyDesktopSettings() })
   languageChanged(controller.getSettings().appearance.language)
   telemetry.event('app.start', { packaged: app.isPackaged })
   telemetry.start()
@@ -508,6 +542,8 @@ app.whenReady().then(async () => {
   controller.startMcp()
   controller.startSchedules()
   controller.startGateways()
+  // Only the instance holding the profile's lock may own the socket: starting clears a stale one.
+  if (localApiRequested && gotInstanceLock) await startLocalApi()
   createWindow()
   if (controller.getSettings().app.onboarded) sendSnapshot()
   initUpdater(send, controller.getSettings().app.autoUpdate)
@@ -534,7 +570,7 @@ app.on('before-quit', (e) => {
     /* quitting goes on */
   }
   const done = () => app.quit()
-  Promise.race([Promise.all([controller.dispose(), telemetry?.flush()]), new Promise((r) => setTimeout(r, 2000))]).then(done, done)
+  Promise.race([Promise.all([controller.dispose(), telemetry?.flush(), localApi?.stop()]), new Promise((r) => setTimeout(r, 2000))]).then(done, done)
 })
 
 // Helper processes (GPU, network, utilities) that crash or are killed.

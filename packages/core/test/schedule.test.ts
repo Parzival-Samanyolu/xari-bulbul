@@ -82,9 +82,16 @@ describe('missedRun', () => {
 describe('schedules setting', () => {
   it('fills defaults and keeps other settings when one schedule is malformed', () => {
     const s = parseSettings({ schedules: [{ id: 'a', cwd: '/tmp', prompt: 'hi' }] })
-    expect(s.schedules[0]).toMatchObject({ name: 'Schedule', enabled: true, model: null, when: { kind: 'daily', time: '09:00', weekday: 1, hours: 24 } })
+    expect(s.schedules[0]).toMatchObject({ name: 'Automation', enabled: true, model: null, when: { kind: 'daily', time: '09:00', weekday: 1, hours: 24 } })
     const bad = parseSettings({ schedules: [{ id: '' }], appearance: { fontSize: 16 } })
     expect(bad.schedules).toEqual([])
     expect(bad.appearance.fontSize).toBe(16)
+  })
+})
+
+describe('automation permission mode', () => {
+  it('defaults to ask, so older automations keep stopping for approvals', () => {
+    const s = parseSettings({ schedules: [{ id: 'a', cwd: '/tmp', prompt: 'hi' }, { id: 'b', mode: 'auto' }] })
+    expect(s.schedules.map((x) => x.mode)).toEqual(['ask', 'auto'])
   })
 })

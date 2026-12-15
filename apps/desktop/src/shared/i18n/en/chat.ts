@@ -118,6 +118,8 @@ export default {
   },
   'chat.composer.mix': 'Mix',
   'chat.composer.mixCount': 'Mix · {count}',
+  'chat.composer.afk': 'AFK · turn off',
+  'chat.composer.afkTitle': 'AFK mode is on: approvals and questions are skipped. Click to turn it off.',
   'chat.composer.mode': 'Permission mode',
   'chat.composer.modeTitle': 'Permission mode (Shift+Tab to cycle)',
   'chat.composer.interrupt': 'Stops the reply in progress and sends yours',

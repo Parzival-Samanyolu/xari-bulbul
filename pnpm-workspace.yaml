@@ -6,3 +6,10 @@ onlyBuiltDependencies:
   - electron
   - esbuild
   - node-pty
+# Deferred, approved: node-tar 8 (GHSA advisories on <8.0.0, patched >=8.0.0) is not adopted yet.
+# tar is only reached through apps/desktop > electron-builder > app-builder-lib, so it runs at
+# build time on our own inputs and is not in the packaged app or the CLI. The override below
+# keeps it on the latest 7.x. Review on 2026-12-17: move to tar 8 if electron-builder supports it,
+# otherwise renew or end the deferral.
+overrides:
+  'tar@>=7.0.0 <7.5.24': '^7.5.24'

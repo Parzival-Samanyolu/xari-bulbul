@@ -39,7 +39,7 @@ export default {
   // Open and save dialogs
   'main.dialog.openProject': 'Open project folder',
   'main.dialog.attachFiles': 'Attach files',
-  'main.dialog.scheduleFolder': 'Folder for this schedule',
+  'main.dialog.scheduleFolder': 'Folder for this automation',
   'main.dialog.imessageFolder': 'Folder for iMessage chats',
   'main.dialog.whatsappFolder': 'Folder for the WhatsApp chat',
   'main.dialog.botPicture': 'Bot picture',
@@ -87,6 +87,9 @@ export default {
   'main.error.pluginNotInstalled': 'That plugin is not installed.',
   'main.error.folderNotFound': 'Folder not found: {path}',
   'main.error.notAFolder': 'Not a folder: {path}',
+  'main.error.afkPhrase': 'Type the phrase exactly to turn on AFK mode.',
+  'main.error.afkMode': 'AFK mode needs Full auto. Switch this chat to Full auto first.',
+  'main.error.afkChat': "AFK mode can't be used in bot, gateway, lobby or automation chats.",
   'main.error.chatNotFound': 'Chat not found.',
   'main.error.botGone': 'That bot no longer exists.',
   'main.error.botOff': 'That bot is turned off. Turn it on to start a chat.',

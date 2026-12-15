@@ -18,6 +18,7 @@ const MAX_TRACKED = 200
 
 export interface ReminderState {
   mode: PermissionMode
+  afk?: boolean
   todos: TodoItem[]
   hasTodoTool: boolean
   budget: { label: string; spent: number; limit: number }[]
@@ -30,6 +31,7 @@ export interface ReminderState {
  */
 export class Reminders {
   private mode: PermissionMode | null = null
+  private afk: boolean | null = null
   private stepsSinceTodo = 0
   private stepsThisTurn = 0
   private suggestedTodos = false
@@ -39,8 +41,9 @@ export class Reminders {
   private mtimes = new Map<string, number>()
 
   /** `mode` seeds the mode seen by the model on its first turn; later switches produce a reminder. */
-  startTurn(mode: PermissionMode) {
+  startTurn(mode: PermissionMode, afk = false) {
     this.mode ??= mode
+    this.afk ??= afk
     this.stepsThisTurn = 0
     this.suggestedTodos = false
   }
@@ -66,6 +69,15 @@ export class Reminders {
 
     if (this.mode !== null && this.mode !== s.mode) out.push(`The user switched the permission mode to ${MODE_NAMES[s.mode]}. Follow the new mode from now on.`)
     this.mode = s.mode
+    const afk = !!s.afk
+    if (this.afk !== null && this.afk !== afk) {
+      out.push(
+        afk
+          ? 'The user is now away (AFK mode). Nobody is watching: approvals are skipped and nobody can answer questions. Never ask or wait; pick the most reasonable option, keep going, and list your assumptions and risky actions at the end under "Assumptions and skipped approvals". Deny rules still apply.'
+          : 'AFK mode is off: the user is back. Approvals and questions work again; ask when a choice is theirs to make.',
+      )
+    }
+    this.afk = afk
 
     const open = s.todos.filter((t) => t.status !== 'completed')
     if (s.hasTodoTool && open.length && this.stepsSinceTodo > TODO_STALE_STEPS) {

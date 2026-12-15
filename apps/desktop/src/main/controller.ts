@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  AFK_PHRASE,
   Agent,
   AccountCooldowns,
   ChatGptAuth,
@@ -10,6 +11,8 @@ import {
   accountOrder,
   activeAccountKey,
   hasAccountKey,
+  isAfkPhrase,
+  sandboxSupport,
   providerAccounts,
   DEFAULT_ACCOUNT_ID,
   activeBot,
@@ -76,6 +79,8 @@ import {
   whisperModelPath,
   pushRecent,
   parseSettings,
+  patchLiveSettings,
+  readLiveSettings,
   saveSettingsFile,
   exportSettings,
   importSettings,
@@ -150,6 +155,7 @@ import type { KnownChild } from './resources'
 import { EDITION } from '../shared/edition'
 import { Automations } from './automations'
 import { Scheduler } from './scheduler'
+import { settingsTools, type SettingsToolHost } from './settings-tools'
 import { SecretStore } from './secrets'
 import { Terminals } from './terminals'
 
@@ -232,6 +238,8 @@ export class AppController {
   /** Chats deleted while their agent was still winding down; never save them again. */
   private removed = new Set<string>()
   private mode: PermissionMode
+  /** Chats an automation is running right now: nobody is watching, so their questions are answered at once. */
+  private unattended = new Set<string>()
   private pending = new Map<string, { sessionId: string; resolve: (a: PermissionAnswer) => void }>()
   /** Open ask_user questions, keyed like approvals. */
   private questions = new Map<string, { sessionId: string; request: QuestionRequest; resolve: (text: string) => void }>()
@@ -262,6 +270,8 @@ export class AppController {
       whatsappBridge?: string
       /** Called with `appearance.language` when it changes, so main's menus and dialogs follow. */
       onLanguage?: (setting: string) => void
+      /** Called after settings changed from inside a chat (the agent's settings tool), so main can apply desktop-level ones. */
+      onSettingsChanged?: () => void
     } = {},
   ) {
     this.paths = {
@@ -479,6 +489,20 @@ export class AppController {
       } else if (id && before !== after) r.permissions.setMode(after ?? this.mode)
     }
     return this.state()
+  }
+
+  /** The slice of settings an agent may read: see `readLiveSettings`. */
+  getLiveSettings(): ReturnType<typeof readLiveSettings> {
+    return readLiveSettings(this.settings)
+  }
+
+  /** Applies a live-settings patch like the Settings page would: validated, saved, agents updated, window told. Throws, changing nothing, on a bad patch. */
+  async updateLiveSettings(patch: unknown): Promise<ReturnType<typeof readLiveSettings>> {
+    const next = patchLiveSettings(this.settings, patch)
+    await this.setSettings(next)
+    this.pushState()
+    this.opts.onSettingsChanged?.()
+    return this.getLiveSettings()
   }
 
   /** Defaults for everything; keys, chats, this machine's folders and plugin MCP servers stay. */
@@ -860,15 +884,40 @@ export class AppController {
     })
   }
 
+  /** A chat the user types in themselves, on this machine: not a bot, gateway, lobby, automation or subagent. */
+  private isLocalPrimaryChat(meta: SessionMeta): boolean {
+    return !meta.botId && !meta.gateway && !meta.lobbyId && !this.unattended.has(meta.id) && !this.automations.runs.bySession(meta.id)?.automationId
+  }
+
+  private settingsHost(id: string): SettingsToolHost {
+    const chat = () => {
+      const r = this.agents.get(id)
+      return r && !this.removed.has(id) && this.isLocalPrimaryChat(r.agent.session.meta) ? r : undefined
+    }
+    return {
+      allowed: () => !!chat(),
+      writeBlocked: () => (chat()?.permissions.afk ? 'Nobody is watching this chat (AFK mode), so settings are not changed.' : null),
+      read: () => this.getLiveSettings(),
+      patch: (patch) => this.updateLiveSettings(patch),
+    }
+  }
+
+  /** `base` plus read_settings / patch_settings when `session` is a chat that may have them. */
+  private withSettingsTools(session: SessionMeta, base: Tool[], schedule = false): Tool[] {
+    if (schedule || !this.isLocalPrimaryChat(session)) return base
+    const own = settingsTools(this.settingsHost(session.id))
+    return [...base.filter((t) => !own.some((o) => o.name === t.name)), ...own]
+  }
+
   /** Built-in tools, then this folder's extensions, then MCP tools; later duplicates are skipped. */
   private applyTools() {
     this.tools = assembleTools(this.ext.tools, this.mcp.tools()).tools
     for (const r of this.agents.values()) {
       // Extensions belong to a folder; chats in other folders keep theirs but get current MCP tools.
       if (r.agent.session.meta.cwd.normalize('NFC') === this.workspace) {
-        r.agent.updateSettings(this.settings, this.tools)
+        r.agent.updateSettings(this.settings, this.withSettingsTools(r.agent.session.meta, this.tools))
         r.agent.setSkills(this.ext.skills)
-      } else r.agent.updateSettings(this.settings, [...r.agent.availableTools.filter((t) => t.source !== 'mcp'), ...this.mcp.tools()])
+      } else r.agent.updateSettings(this.settings, this.withSettingsTools(r.agent.session.meta, [...r.agent.availableTools.filter((t) => t.source !== 'mcp'), ...this.mcp.tools()]))
     }
   }
 
@@ -1043,7 +1092,7 @@ export class AppController {
         : await this.loadExtensionsFor(cwd)
     const tools = cwd === this.workspace ? this.tools : assembleTools(ext.tools, this.mcp.tools()).tools
     const session = newSession(cwd, s.model ?? this.settings.models.default)
-    const name = s.name.trim() || 'Schedule'
+    const name = s.name.trim() || 'Automation'
     session.meta.title = `⏰ ${name}`
     // Show the folder in the sidebar so the new chat is visible.
     if (!this.settings.app.openWorkspaces.includes(cwd)) {
@@ -1059,12 +1108,15 @@ export class AppController {
     this.pushState()
     const prompt = expandSlashCommand(s.prompt, this.commandsOf(ext)) ?? s.prompt
     let error: string | undefined
+    this.unattended.add(session.meta.id)
     try {
       await running.agent.send(extra ? `${prompt}\n\n${extra}` : prompt)
       const end = this.lastTurnEnd.get(session.meta.id)
       if (end && end !== 'done') error = tm(({ error: 'main.notify.error', aborted: 'main.notify.aborted', max_steps: 'main.notify.maxSteps', budget: 'main.notify.budget', repeating: 'main.notify.repeating' } as Record<string, Parameters<typeof tm>[0]>)[end] ?? 'main.notify.error')
     } catch (e) {
       error = (e as Error).message
+    } finally {
+      this.unattended.delete(session.meta.id)
     }
     const last = [...running.agent.session.messages].reverse().find((m) => m.role === 'assistant' && m.content.trim())
     const summary = runSummary(last?.content ?? '')
@@ -1336,7 +1388,8 @@ export class AppController {
 
   private extensionsInfo(): ExtensionsInfo {
     return {
-      tools: this.tools.map((t) => ({ name: t.name, description: t.description, source: t.source ?? 'builtin', readOnly: t.readOnly, kind: t.kind, plugin: t.plugin })),
+      // The settings tools are given per chat, but listed so they can be turned off like any other tool.
+      tools: [...this.tools, ...settingsTools({ allowed: () => false, writeBlocked: () => null, read: () => null, patch: async () => {} })].map((t) => ({ name: t.name, description: t.description, source: t.source ?? 'builtin', readOnly: t.readOnly, kind: t.kind, plugin: t.plugin })),
       commands: [...BUILTIN_COMMANDS, ...this.commandsOf(this.ext).map((c) => ({ name: c.name, description: c.description, source: c.source, plugin: c.plugin, skill: c.skill }))],
       errors: this.ext.errors,
       userDir: USER_EXT_DIR,
@@ -1551,13 +1604,13 @@ export class AppController {
   private createAgent(session: Session, own?: { tools: Tool[]; skills: LoadedExtensions['skills']; schedule?: Schedule }): Running {
     const id = session.meta.id
     const schedule = own?.schedule ?? null
-    // A bot's chats start in the bot's mode; gateway chats in the gateway's.
-    const mode = session.meta.gateway ? this.settings.gateways[gatewayKind(session.meta.gateway)].mode : (activeBot(this.settings, session.meta.botId)?.mode ?? this.mode)
+    // An automation's chats run in its mode; a bot's chats start in the bot's mode; gateway chats in the gateway's.
+    const mode = schedule?.mode ?? (session.meta.gateway ? this.settings.gateways[gatewayKind(session.meta.gateway)].mode : (activeBot(this.settings, session.meta.botId)?.mode ?? this.mode))
     const permissions = new Permissions({ ...this.settings.permissions, mode }, session.meta.cwd)
     const agent = new Agent({
       session,
       registry: this.registry,
-      tools: own?.tools ?? this.tools,
+      tools: this.withSettingsTools(session.meta, own?.tools ?? this.tools, !!schedule),
       settings: this.settings,
       usage: this.usage,
       permissions,
@@ -1587,12 +1640,15 @@ export class AppController {
           this.pushState()
         }),
       askUser: (request) =>
-        new Promise<string>((resolve) => {
-          this.questions.set(`${id}:${request.callId}`, { sessionId: id, request, resolve })
-          if (id !== this.activeId) this.notify({ sessionId: id, kind: 'question', title: agent.session.meta.title, body: tm('main.notify.question', { question: request.question }) })
-          this.gatewayAttention(agent, `a question: ${request.question}`)
-          this.pushState()
-        }),
+        // An automation run has nobody watching: answer at once so it doesn't wait forever.
+        this.unattended.has(id)
+          ? Promise.resolve('Nobody is watching this automation run, so there is no answer. Decide yourself, carry on, and say in your final reply what you chose.')
+          : new Promise<string>((resolve) => {
+              this.questions.set(`${id}:${request.callId}`, { sessionId: id, request, resolve })
+              if (id !== this.activeId) this.notify({ sessionId: id, kind: 'question', title: agent.session.meta.title, body: tm('main.notify.question', { question: request.question }) })
+              this.gatewayAttention(agent, `a question: ${request.question}`)
+              this.pushState()
+            }),
     })
     return { agent, permissions }
   }
@@ -2167,6 +2223,34 @@ export class AppController {
     return this.state()
   }
 
+  /** Why AFK mode can't be on for the chat on screen, or null when it can. */
+  private afkBlocked(): AppState['afkBlocked'] {
+    const r = this.activeId ? this.agents.get(this.activeId) : undefined
+    if (!r) return 'chat'
+    const meta = r.agent.session.meta
+    if (meta.botId || meta.gateway || meta.lobbyId || this.unattended.has(meta.id) || this.automations.runs.bySession(meta.id)?.automationId) return 'chat'
+    if (r.permissions.mode !== 'auto' || this.mode !== 'auto') return 'mode'
+    return null
+  }
+
+  /** AFK mode for the chat on screen: kept only in memory, so closing the chat or quitting ends it. */
+  setAfk(on: boolean, phrase?: string): AppState {
+    const r = this.activeId ? this.agents.get(this.activeId) : undefined
+    if (!on) {
+      r?.permissions.setAfk(false)
+      this.pushState()
+      return this.state()
+    }
+    if (!isAfkPhrase(phrase)) throw new AppError('main.error.afkPhrase')
+    const blocked = this.afkBlocked()
+    if (blocked === 'chat' || !r) throw new AppError('main.error.afkChat')
+    if (blocked === 'mode') throw new AppError('main.error.afkMode')
+    r.permissions.setAfk(true)
+    log.info('agent', 'AFK mode turned on', { session: r.agent.session.meta.id })
+    this.pushState()
+    return this.state()
+  }
+
   private botMode(agent: Agent): PermissionMode | undefined {
     return activeBot(this.settings, agent.session.meta.botId)?.mode
   }
@@ -2438,6 +2522,10 @@ export class AppController {
       usage: this.usage.summary(this.agent?.session.meta.id ?? this.lobby?.session.meta.id),
       // The chat on screen may run in its bot's mode.
       mode: (this.activeId && this.agents.get(this.activeId)?.permissions.mode) || this.mode,
+      afk: (this.activeId && this.agents.get(this.activeId)?.permissions.afk) || false,
+      afkBlocked: this.afkBlocked(),
+      afkPhrase: AFK_PHRASE,
+      sandbox: sandboxSupport(),
       running: this.agent?.running ?? this.lobby?.running ?? false,
       runningSessions: [...[...this.agents.entries()].filter(([, r]) => r.agent.running).map(([id]) => id), ...[...this.lobbies.entries()].filter(([, l]) => l.running).map(([id]) => id)],
       awaitingSessions: [...new Set([...this.pending.values(), ...this.questions.values()].map((p) => p.sessionId))],

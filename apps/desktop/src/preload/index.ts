@@ -34,6 +34,7 @@ const api: HarnessApi = {
     stop: call('agent.stop') as any,
     setModel: call('agent.setModel') as any,
     setMode: call('agent.setMode') as any,
+    setAfk: call('agent.setAfk') as any,
     setMoa: call('agent.setMoa') as any,
     compact: call('agent.compact') as any,
     respond: call('agent.respond') as any,

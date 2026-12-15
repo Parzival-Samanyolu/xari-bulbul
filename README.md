@@ -228,11 +228,25 @@ Builds are **unsigned** until you add signing secrets (see the comments in the w
 
 ## Roadmap
 
-- OAuth sign-in for remote MCP servers
-- Hooks
-- Sandboxed shell
-- Code signing
-- Team settings sync
+**First priority: finish a coding task from one request.** Give Xarı a bug report and it should find the relevant code, reproduce the failure, make the fix and run the project's checks without needing a “keep going” prompt. If a check fails, it should investigate rather than hand the failure back. It should still stop for required approvals, a decision only the user can make, or a blocker it can explain.
+
+The same goal applies beyond bug fixes:
+
+- **Finish a feature request.** Implement the change, run the app or command, and exercise the requested behavior. Report what happened; if the behavior couldn't be checked, say why.
+- **Get a broken project running locally.** Reproduce the build failure with the project's documented command, fix the cause, then launch the project and check that it responds.
+- **Resume an interrupted task.** When a chat resumes, check the current files against the last verified step. Recheck anything that changed and continue without asking the user to restate the task.
+
+Measure each workflow on real projects: did the result pass an independent check, and how many times did the user have to prompt Xarı to continue?
+
+After that, in proposed priority order:
+
+1. **Install a verified desktop build.** Sign Windows installers and notarize macOS releases so users can verify the publisher before opening Xarı.
+2. **Keep shell commands inside the workspace.** Add an opt-in sandbox for desktop and CLI. A command should be able to run project tests without gaining write access to unrelated folders.
+3. **Connect remote MCP tools without pasting tokens.** For servers that support OAuth, sign in through the browser and disconnect the account from MCP settings.
+4. **Run project checks after edits.** Start hooks with one concrete case: run a project’s formatter after Xarı edits a file, under the same shell permissions as a command requested in chat.
+5. **Work while you're away.** Add an AFK mode that never waits for an answer: no approval prompts, not even for destructive commands or writes outside the folder, and no questions to the user. Deny rules still apply. It should ship with the sandbox, so unattended runs stay inside the workspace, and it should report the assumptions it made. Turning it on should be deliberately hard: it is off by default, it is never in the Shift+Tab cycle or the mode picker, and it can't be set from a bot, gateway, automation or imported settings file. You enable it per chat in Settings after reading what it skips and typing a confirmation phrase, and it switches off when the chat ends or the app restarts.
+
+**Later:** Try export and import of team settings before building live sync. Teammates should be able to share model defaults and tool configuration without copying credentials or silently granting permissions.
 
 ## Credits
 

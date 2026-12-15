@@ -73,6 +73,9 @@ export function gatherEnvironment(cwd: string, opts: { git?: boolean; shell?: st
 export interface SystemPromptInput {
   cwd: string
   mode: PermissionMode
+  /** AFK mode: the user is away and nothing may wait for them. */
+  afk?: boolean
+  sandbox?: boolean
   model: string
   instructionFiles: string[]
   customInstructions: string
@@ -101,6 +104,8 @@ export function buildSystemPrompt(i: SystemPromptInput): string {
   const ctx: PromptContext = {
     cwd: i.cwd,
     mode: i.mode,
+    afk: i.afk,
+    sandbox: i.sandbox,
     model: i.model,
     contextLength: i.contextLength,
     toolNames: i.toolNames,

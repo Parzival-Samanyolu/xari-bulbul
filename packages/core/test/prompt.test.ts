@@ -36,6 +36,10 @@ describe('system prompt', () => {
     })
   }
 
+  it('matches the snapshot in Full auto with the user away', () => {
+    expect(buildSystemPrompt({ ...base, mode: 'auto', afk: true })).toMatchSnapshot()
+  })
+
   it('matches the snapshot for the lean prompt', () => {
     const p = buildSystemPrompt({ ...base, lean: true })
     expect(p).toContain('# How to work')

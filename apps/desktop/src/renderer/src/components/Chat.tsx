@@ -17,6 +17,7 @@ import { speakerFor, type SpeakAs } from '../lib/speech'
 import { useFormat, useT } from '../lib/i18n'
 import { CHATGPT_USAGE_URL } from './ChatGpt'
 import { rich } from '../lib/rich'
+import './tool-motion.css'
 
 type ToolCallT = NonNullable<Extract<ChatMessage, { role: 'assistant' }>['toolCalls']>[number]
 
@@ -66,11 +67,23 @@ function OneChat({ app, live, onDismiss, onSettings, approval, question, onRetry
   const { t } = useT()
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  // True while the reader has scrolled away from the bottom; the chat then leaves their place alone.
+  const [away, setAway] = useState(false)
   const appearance = app.settings.appearance
 
   const onScroll = () => {
     const el = scroller.current
-    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    if (!el) return
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    stick.current = near
+    setAway(!near)
+  }
+  const jumpToEnd = () => {
+    const el = scroller.current
+    if (!el) return
+    stick.current = true
+    setAway(false)
+    el.scrollTop = el.scrollHeight
   }
   useLayoutEffect(() => {
     const el = scroller.current
@@ -78,6 +91,7 @@ function OneChat({ app, live, onDismiss, onSettings, approval, question, onRetry
   })
   useEffect(() => {
     stick.current = true
+    setAway(false)
   }, [session?.meta.id])
 
   const messages = session?.messages
@@ -221,7 +235,7 @@ function OneChat({ app, live, onDismiss, onSettings, approval, question, onRetry
             <div className="tool-head static">
               <span className="tool-name">{approval.request.tool}</span>
               <span className="tool-subject">{approval.request.subject}</span>
-              <span className="tool-state">{t('chat.tool.needsApproval')}</span>
+              <ToolStatus state="awaiting" />
             </div>
             <Approval key={approval.request.callId} request={approval.request} onAnswer={approval.onAnswer} />
           </div>
@@ -280,6 +294,14 @@ function OneChat({ app, live, onDismiss, onSettings, approval, question, onRetry
           </div>
         ))}
       </div>
+      {away && (approval || question) && (
+        <div className="tool-jump">
+          <button className="btn tool-jump-btn" onClick={jumpToEnd}>
+            <span aria-hidden>↓ </span>
+            {question ? t('chat.tool.needsAnswer') : t('chat.tool.needsApproval')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -613,6 +635,39 @@ function Thinking({ tools, status }: { tools: Record<string, ToolLive>; status?:
   )
 }
 
+type ToolState = 'awaiting' | 'denied' | 'running' | 'error' | 'ok'
+
+/**
+ * A tool card's status, always as a word plus a shape (not color or motion alone).
+ * It sits in the header and keeps its width, so a card changes state in place.
+ */
+function ToolStatus({ state, ask, seconds, waiting }: { state: ToolState; ask?: boolean; seconds?: number; waiting?: boolean }) {
+  const { t } = useT()
+  const fmt = useFormat()
+  const label =
+    state === 'awaiting'
+      ? t(ask ? 'chat.tool.needsAnswer' : 'chat.tool.needsApproval')
+      : state === 'running'
+        ? t(waiting ? 'chat.tool.waiting' : 'chat.tool.running')
+        : state === 'denied'
+          ? t('chat.tool.denied')
+          : state === 'error'
+            ? t('chat.tool.failed')
+            : t('common.done')
+  return (
+    <span className="tool-state" data-state={state}>
+      {/* Keyed: a new state fades in over the old one without moving the header. */}
+      <span key={state} className="tool-status">
+        <span className="tool-glyph" aria-hidden>
+          {state === 'running' ? <span className="spinner" /> : state === 'awaiting' ? '●' : state === 'denied' ? '⊘' : state === 'error' ? '✕' : '✓'}
+        </span>
+        <span className="tool-status-label">{label}</span>
+        {state === 'ok' && seconds != null && <span className="tool-status-time">{t('chat.tool.seconds', { seconds: fmt.num(seconds, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}</span>}
+      </span>
+    </span>
+  )
+}
+
 const ToolCard = memo(function ToolCard(props: {
   call: ToolCallT
   live?: ToolLive
@@ -626,7 +681,6 @@ const ToolCard = memo(function ToolCard(props: {
 }) {
   const { call, live, result, display, denied, approval, question } = props
   const { t } = useT()
-  const fmt = useFormat()
   // null = follow the default (diffs open automatically once they arrive); a click overrides it.
   const [toggled, setToggled] = useState<boolean | null>(null)
   const input = useMemo<Record<string, unknown>>(() => {
@@ -640,7 +694,7 @@ const ToolCard = memo(function ToolCard(props: {
   const task = call.name === 'task'
   const pending = !result
   const isError = result?.content.startsWith('Error:') || live?.isError
-  const state = approval || question ? 'awaiting' : denied ? 'denied' : pending ? 'running' : isError ? 'error' : 'ok'
+  const state: ToolState = approval || question ? 'awaiting' : denied ? 'denied' : pending ? 'running' : isError ? 'error' : 'ok'
   const diff = display?.kind === 'diff' ? display : null
   const open = toggled ?? (props.expandDefault || !!diff)
 
@@ -657,21 +711,7 @@ const ToolCard = memo(function ToolCard(props: {
             <span className="add">+{diff.added}</span> <span className="del">−{diff.removed}</span>
           </span>
         )}
-        <span className="tool-state">
-          {state === 'awaiting' ? (
-            t(question ? 'chat.tool.needsAnswer' : 'chat.tool.needsApproval')
-          ) : state === 'running' ? (
-            <span className="spinner" aria-label={t('chat.tool.running')} />
-          ) : state === 'denied' ? (
-            t('chat.tool.denied')
-          ) : state === 'error' ? (
-            t('chat.tool.failed')
-          ) : live?.durationMs != null ? (
-            t('chat.tool.seconds', { seconds: fmt.num(live.durationMs / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
-          ) : (
-            ''
-          )}
-        </span>
+        <ToolStatus state={state} ask={!!question} seconds={live?.durationMs != null ? live.durationMs / 1000 : undefined} />
       </button>
       {approval && <Approval key={approval.request.callId} request={approval.request} onAnswer={approval.onAnswer} />}
       {open && !approval && (
@@ -721,7 +761,7 @@ function AskUserCard({ input, result, question }: { input: Record<string, unknow
         <span className="tool-name">{t('chat.ask.name')}</span>
         {/* While open, the question is shown in full below. */}
         <span className="tool-subject">{question ? '' : String(input.question ?? '')}</span>
-        <span className="tool-state">{question ? t('chat.tool.needsAnswer') : result ? '' : <span className="spinner" aria-label={t('chat.tool.waiting')} />}</span>
+        <ToolStatus state={question ? 'awaiting' : result ? 'ok' : 'running'} ask waiting />
       </div>
       {question ? (
         <Question key={question.request.callId} request={question.request} onAnswer={question.onAnswer} />

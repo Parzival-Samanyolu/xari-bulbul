@@ -1,5 +1,7 @@
 import { memo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { BotFace as Face, BotPet, BotShape } from '@harness/core/bots'
+import type { BotReaction } from './avatar-motion'
+import './avatar-motion.css'
 
 // Bot faces as plain SVG on a 100×100 grid: deterministic, no images, crisp from 16 to 96 px.
 // Each face fills with the bot's color and gets a darker ring of the same hue, so it stands out
@@ -294,17 +296,29 @@ interface Props {
   fallback?: string
   /** Animates the face (stepped, and off with reduced motion). Still when unset. */
   mood?: BotMood
+  /** A pose on top of the mood: lean in, look up, nod (see avatar-motion.ts). Only with a mood. */
+  reaction?: BotReaction
+  /** The look-up is just starting, so it moves into place; false shows the pose at once. */
+  enter?: boolean
 }
 
 /** One bot face at `size` px. */
-export const BotFaceView = memo(function BotFaceView({ face, size, image, label, fallback, mood }: Props) {
+export const BotFaceView = memo(function BotFaceView({ face, size, image, label, fallback, mood, reaction, enter }: Props) {
   const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true as const }
   const body = drawFace(face, size, image, fallback, mood ? {} : a11y)
   if (!mood) return body
   // One "pixel" of motion: a sixteenth of the face, at least 1px.
   const style = { width: size, height: size, '--px': `${Math.max(1, Math.round(size / 16))}px` } as CSSProperties
   return (
-    <span className="bot-anim" data-mood={mood} data-kind={face.kind} style={style} {...a11y}>
+    <span
+      className={reaction ? 'bot-anim bot-react' : 'bot-anim'}
+      data-mood={mood}
+      data-kind={face.kind}
+      data-react={reaction}
+      data-enter={reaction === 'lookup' && enter ? '' : undefined}
+      style={style}
+      {...a11y}
+    >
       {body}
     </span>
   )
