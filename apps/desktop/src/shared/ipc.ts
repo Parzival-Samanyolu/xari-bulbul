@@ -28,6 +28,7 @@ import type {
   ToolDisplay,
   UndoneTurn,
   UsageSummary,
+  UsageStats,
   ProviderUsage,
 } from '@harness/core'
 
@@ -646,6 +647,8 @@ export interface HarnessApi {
   usage: {
     exportCsv(): Promise<boolean>
     clear(): Promise<AppState>
+    /** Settings > Stats. */
+    stats(): Promise<UsageStatsView>
   }
   mcp: {
     restart(id: string): Promise<AppState>
@@ -822,3 +825,9 @@ export interface HarnessApi {
 }
 
 export const IPC_EVENT = 'harness:event'
+
+/** Settings > Stats: everything from the usage log, plus the busiest chat's title (null once that chat is deleted). */
+export interface UsageStatsView {
+  stats: UsageStats
+  topChatTitle: string | null
+}

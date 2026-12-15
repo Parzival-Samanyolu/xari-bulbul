@@ -66,6 +66,7 @@ The CLI's Markdown, code and diff display uses components from [Gemini CLI](http
 - **Context compaction:** long chats are summarized when the window fills. `AGENTS.md`, `HARNESS.md` and `CLAUDE.md` project instructions load automatically.
 - **Several folders at once:** the sidebar lists every open folder with its chats. Background chats keep working, and you get a notification when one finishes.
 - **Undo:** put back the files a turn changed, from the chat, with `/undo`, a shortcut or the changes panel.
+- **Stats:** streaks, a calendar of your year, when you work, badges, model by model and fun facts, in **Settings › Stats** or `/stats` in the terminal.
 </details>
 
 <details>
@@ -183,7 +184,7 @@ packages/core/          the engine: no UI, fully tested
   src/loop/agent.ts     the agent loop (events, permissions, tool execution, compaction)
   src/tools/            one file per built-in tool
   src/permissions/      modes + allow/deny rule matching
-  src/usage/            token/request/cost tracking and budgets
+  src/usage/            token/request/cost tracking, budgets and stats (streaks, habits, fun facts)
   src/sessions/         chat persistence
   src/context/          system prompt, project instructions, compaction
   src/extensions/       user tools and slash commands

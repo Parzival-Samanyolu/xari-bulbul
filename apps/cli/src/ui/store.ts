@@ -3,6 +3,7 @@
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
+import { badges, badgeText, busiest, computeStats, dayKey, factText, funFacts, hourName, statsDate, statsT, textHeatmap, weekdayName } from '@harness/core'
 import type { Agent, AgentEvent, PermissionAnswer, PermissionMode, PermissionRequest, QuestionRequest, Session, ToolResult, TodoItem } from '@harness/core'
 import type { Host } from '../host.js'
 import { tEn, type MessageKey, type T } from '../i18n/index.js'
@@ -17,6 +18,8 @@ export type Item =
   | { id: number; kind: 'todos'; todos: TodoItem[] }
   | { id: number; kind: 'notice'; text: string; level: 'info' | 'warn' | 'error' | 'ok' }
   | { id: number; kind: 'lines'; title?: string; rows: [string, string][] }
+  /** /stats: a text calendar (7 rows of shaded days), then rows like 'lines', and a fun fact. */
+  | { id: number; kind: 'stats'; title: string; heat: string[]; legend: string; rows: [string, string][]; fact?: string }
 
 /** An entry before it gets its id (spread over each kind of entry). */
 type NewItem = Item extends infer I ? (I extends Item ? Omit<I, 'id'> : never) : never
@@ -64,6 +67,7 @@ export const builtinHelp = (t: T = tEn): [string, string][] => [
   ['/compact', t('help.cmd.compact')],
   ['/undo', t('help.cmd.undo')],
   ['/cost', t('help.cmd.cost')],
+  ['/stats', t('help.cmd.stats')],
   ['/exit', t('help.cmd.exit')],
 ]
 
@@ -76,7 +80,7 @@ export const keyHelp = (t: T = tEn): [string, string][] => [
   ['ctrl+c', t('help.key.ctrlC')],
 ]
 
-const BUILTIN = new Set(['help', 'new', 'clear', 'resume', 'model', 'mode', 'compact', 'undo', 'cost', 'exit', 'quit'])
+const BUILTIN = new Set(['help', 'new', 'clear', 'resume', 'model', 'mode', 'compact', 'undo', 'cost', 'stats', 'exit', 'quit'])
 
 export class ChatStore extends EventEmitter {
   state: ChatState
@@ -445,9 +449,40 @@ export class ChatStore extends EventEmitter {
         this.add({ kind: 'lines', title: t('usage.title'), rows: [[t('usage.thisChat'), row(s.session)], [t('usage.today'), row(s.today)]] })
         return true
       }
+      case 'stats':
+        this.showStats()
+        return true
       default:
         return false
     }
+  }
+
+  /** /stats: streaks, a calendar of the last 26 weeks, habits, models and a fun fact, from the usage log. */
+  private showStats() {
+    const lang = this.host.lang
+    const st = statsT(lang)
+    const s = computeStats(this.host.usage.all())
+    if (!s.totals.requests) return this.notice(st('stats.empty'))
+    const t = s.totals
+    const rows: [string, string][] = [
+      [st('stats.streak'), `${s.currentStreak ? '🔥 ' : ''}${st('stats.days', { count: s.currentStreak })} · ${st('stats.longest')}: ${st('stats.days', { count: s.longestStreak })}`],
+      [st('stats.tokens'), st('stats.tokensValue', { total: fmtTokens(t.promptTokens + t.completionTokens), input: fmtTokens(t.promptTokens), output: fmtTokens(t.completionTokens) })],
+      [st('stats.chats'), `${s.sessions.toLocaleString(lang)} · ${st('stats.requests', { count: t.requests })} · ${st('stats.activeDays', { count: s.daysActive })}`],
+    ]
+    if (t.cost > 0) rows.push([st('stats.spent'), `$${t.cost.toFixed(2)}${t.costPartial ? ` ${this.t('usage.pricesUnknown')}` : ''}`])
+    const b = busiest(s)
+    if (b) rows.push([st('stats.busiest'), st('stats.busiestValue', { hour: hourName(lang, b.hour), day: weekdayName(lang, b.weekday) })])
+    s.models.slice(0, 3).forEach((m, i) => {
+      const share = Math.round((m.totals.requests / t.requests) * 100)
+      rows.push([i === 0 ? st('stats.models') : '', `${m.modelId} · ${share}% · ${fmtTokens(m.totals.promptTokens + m.totals.completionTokens)}`])
+    })
+    if (s.models.length > 3) rows.push(['', `+ ${st('stats.modelsCount', { count: s.models.length - 3 })}`])
+    const earned = badges(s).map((x) => badgeText(lang, x, st))
+    if (earned.length) rows.push([st('stats.badges'), earned.map((x) => `${x.emoji} ${x.name}`).join(' · ')])
+    const facts = funFacts(s)
+    const fact = facts.length ? factText(lang, facts[Math.floor(Math.random() * facts.length)], st) : undefined
+    const since = s.firstTs ? `  ·  ${st('stats.since', { date: statsDate(lang, dayKey(s.firstTs)) })}` : ''
+    this.add({ kind: 'stats', title: st('stats.title') + since, heat: textHeatmap(s.heatmap, 26).map((line, i) => (i % 2 ? '' : weekdayName(lang, i, 'short')).padEnd(5) + line), legend: `     ${st('stats.less')} ·░▒▓█ ${st('stats.more')}`, rows, fact })
   }
 
   /** An earlier chat, shortened: your messages, the replies and which tools ran. */

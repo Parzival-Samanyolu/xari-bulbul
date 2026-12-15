@@ -356,6 +356,7 @@ function registerIpc() {
     return true
   })
   handle('usage.clear', () => c.clearUsage())
+  handle('usage.stats', () => c.usageStats())
   handle('mcp.restart', (id) => c.restartMcp(id))
   handle('mcp.setToken', (id, token) => c.setMcpToken(id, token))
   handle('plugins.list', () => c.listPlugins())

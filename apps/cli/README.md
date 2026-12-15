@@ -97,7 +97,7 @@ Approvals show the command or the change. Answer with `1`/`y` (yes), `2`/`a` (ye
 the chat) or `3`/`n`, or just type what it should do instead and press Enter.
 
 Commands: `/help`, `/new`, `/resume`, `/model [provider/model]`, `/mode [mode]`, `/compact`,
-`/undo` (put back the files the last turn changed), `/cost`, `/exit`, plus your own commands and skills.
+`/undo` (put back the files the last turn changed), `/cost`, `/stats` (streaks, a calendar of your year, habits, models and a fun fact), `/exit`, plus your own commands and skills.
 Colours follow `NO_COLOR`. The theme picks light or dark from your terminal (`COLORFGBG`); set
 `XARI_THEME=light` or `XARI_THEME=dark` to choose.
 

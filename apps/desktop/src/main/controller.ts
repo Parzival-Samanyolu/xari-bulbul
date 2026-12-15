@@ -145,9 +145,10 @@ import {
   type Tool,
   type WhisperModelId,
   settingsPath,
+  computeStats,
 } from '@harness/core'
 import { fetchSynapseAccount, SYNAPSE_PROVIDER_ID, type SynapseAccount } from '@harness/core/synapse'
-import type { AccountView, AppState, AttachmentInput, BotAvatarRequest, CatalogSkillInfo, FoundSkillInfo, SkillRepoHit, BotRow, LobbyRow, EndpointProbe, EndpointProbeInput, ExtensionsInfo, MemoryInfo, PluginInfo, ProviderTestResult, SessionView, UiEvent, UndoResult, SpeechAudio, VoiceDownload, VoiceState } from '../shared/ipc'
+import type { AccountView, AppState, AttachmentInput, BotAvatarRequest, CatalogSkillInfo, FoundSkillInfo, SkillRepoHit, BotRow, LobbyRow, EndpointProbe, EndpointProbeInput, ExtensionsInfo, MemoryInfo, PluginInfo, ProviderTestResult, SessionView, UiEvent, UndoResult, SpeechAudio, VoiceDownload, VoiceState, UsageStatsView } from '../shared/ipc'
 import { LocalModels } from './local-models'
 import { AppError, systemLanguages, tm } from './i18n'
 import { log } from './logger'
@@ -2415,6 +2416,13 @@ export class AppController {
 
   usageCsv(): string {
     return this.usage.toCsv()
+  }
+
+  /** Settings > Stats: streaks, a year of days, habits and models from the usage log, and the busiest chat's title. */
+  usageStats(): UsageStatsView {
+    const stats = computeStats(this.usage.all())
+    const id = stats.topSession?.id
+    return { stats, topChatTitle: id ? (this.store.list().find((m) => m.id === id)?.title ?? null) : null }
   }
 
   clearUsage(): AppState {

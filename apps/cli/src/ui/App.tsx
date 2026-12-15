@@ -210,6 +210,38 @@ function HistoryItem({ item, cols }: { item: Item; cols: number }) {
         </Box>
       )
     }
+    case 'stats':
+      return (
+        <Box flexDirection="column" marginBottom={1}>
+          <Text bold>{item.title}</Text>
+          <Box flexDirection="column" marginY={1}>
+            {item.heat.map((line, i) => (
+              <Text key={i} color={colors.AccentPurple} wrap="truncate">
+                {'  '}
+                {line}
+              </Text>
+            ))}
+            <Text color={theme.text.secondary}>
+              {'  '}
+              {item.legend}
+            </Text>
+          </Box>
+          {item.rows.map(([k, v], i) => (
+            <Text key={i} wrap="truncate">
+              {'  '}
+              <Text color={colors.AccentPurple}>{k.padEnd(16)}</Text> {v}
+            </Text>
+          ))}
+          {item.fact && (
+            <Box marginTop={1}>
+              <Text>
+                {'  ✨ '}
+                {item.fact}
+              </Text>
+            </Box>
+          )}
+        </Box>
+      )
     case 'lines':
       return (
         <Box flexDirection="column" marginBottom={1}>

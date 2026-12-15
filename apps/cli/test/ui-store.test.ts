@@ -86,6 +86,25 @@ describe('ChatStore', () => {
     await host.dispose()
   })
 
+  it('/stats shows streaks, a calendar, models and a fun fact', async () => {
+    const { s, host } = await store()
+    await s.submit('/stats')
+    expect(s.state.items.at(-1)).toMatchObject({ kind: 'notice', text: 'No stats yet. Send a message and come back.' })
+    const now = Date.now()
+    for (let d = 0; d < 9; d++)
+      host.usage.record({ ts: now - d * 86_400_000, sessionId: 'x', providerId: 'mock', modelId: d % 3 ? 'a' : 'b', promptTokens: 4000, completionTokens: 900, cachedTokens: 1000, cost: 0.02 })
+    await s.submit('/stats')
+    const item = s.state.items.at(-1) as Extract<(typeof s.state.items)[number], { kind: 'stats' }>
+    expect(item.kind).toBe('stats')
+    expect(item.heat).toHaveLength(7)
+    expect(item.rows[0][1]).toContain('9 days')
+    expect(item.rows.map(([, v]) => v).join('\n')).toContain('a · ')
+    expect(item.fact).toBeTruthy()
+    expect(s.commands('st').map((c) => c.name)).toContain('stats')
+    s.dispose()
+    await host.dispose()
+  })
+
   it('queues a message typed while a turn runs and sends it next', async () => {
     const { s, host } = await store()
     const first = s.submit('one')

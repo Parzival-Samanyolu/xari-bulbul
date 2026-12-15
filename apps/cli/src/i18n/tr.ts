@@ -68,6 +68,7 @@ export default {
   'help.cmd.compact': 'bağlamda yer açmak için eski mesajları özetle',
   'help.cmd.undo': 'son isteğin değiştirdiği dosyaları geri al',
   'help.cmd.cost': 'bu sohbet ve bugün için tokenler ve maliyet',
+  'help.cmd.stats': 'seriler, yılınızın takvimi, alışkanlıklar, modeller ve ilginç bir bilgi',
   'help.cmd.exit': 'çık (veya ctrl+d)',
   'help.key.enter': 'gönder · yeni satır için alt+enter veya ctrl+j',
   'help.key.esc': 'ajanı durdur · iki kez basınca prompt temizlenir',

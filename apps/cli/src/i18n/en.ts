@@ -74,6 +74,7 @@ export default {
   'help.cmd.compact': 'summarize older messages to free context',
   'help.cmd.undo': 'put back the files the last turn changed',
   'help.cmd.cost': 'tokens and cost for this chat and today',
+  'help.cmd.stats': 'streaks, a calendar of your year, habits, models and a fun fact',
   'help.cmd.exit': 'quit (or ctrl+d)',
   'help.key.enter': 'send · alt+enter or ctrl+j for a new line',
   'help.key.esc': 'stop the agent · twice to clear the prompt',

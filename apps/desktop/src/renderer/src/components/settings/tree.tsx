@@ -11,6 +11,7 @@ import { BotsPage } from './pages/bots'
 import { IMessagePage, WhatsAppPage } from './pages/gateways'
 import { AutomationsPage, MailAccountsPage, NotesSourcesPage } from './pages/automations'
 import { PluginsPage, SessionsPage, UsagePage, VersionPage } from './pages/data'
+import { StatsPage } from './pages/stats'
 import { AppearancePage, ChatPage, InstructionsPage, NotificationsPage, ShortcutsPage, WorkspacePage, shortcutLabel } from './pages/general'
 import { AuxModelsPage, FallbackPage, MainModelPage, MoaPage, SubagentsPage } from './pages/model'
 import { LocalModelsPage } from './pages/local'
@@ -369,6 +370,13 @@ export const TABS: TabDef[] = [
         ],
       },
     ],
+  },
+  {
+    id: 'stats',
+    label: 'settings.tab.stats',
+    icon: 'stats',
+    description: 'settings.tab.stats.desc',
+    sections: [{ id: 'stats', label: 'settings.section.stats', page: StatsPage, rows: [] }],
   },
   {
     id: 'appearance',
