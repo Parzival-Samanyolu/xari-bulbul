@@ -112,7 +112,7 @@ The CLI's Markdown, code and diff display uses components from [Gemini CLI](http
 <details>
 <summary><b>Automations (mail, notes, review inbox)</b></summary>
 
-Instructions that run by themselves, on a timer or when new email arrives, each in a new chat.
+Instructions that run by themselves, on a timer or when new email arrives, each in a new chat. 
 
 - **Mail:** Gmail, Outlook or your own domain (IMAP/SMTP with an app password, kept in the OS keychain). Tools: `mail_search`, `mail_read`, `mail_draft`.
 - **Notes:** an Obsidian vault, Apple Notes (macOS) or Notion, read with `notes_search` and `notes_read`. Nothing is ever changed.
