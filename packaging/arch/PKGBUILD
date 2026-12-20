@@ -16,7 +16,7 @@ conflicts=("$_pkgname")
 options=('!strip' '!debug')
 source=("$_appimage::$url/releases/download/v$pkgver/$_appimage")
 noextract=("$_appimage")
-sha256sums=('b167186ba9e1514b1acd456f4f6dc82fa0f3776156a46ef03456abd1db8fed95')
+sha256sums=('06d2203b2a3b180f16b156fe5c1a0d8c693a91ad189e26bdc57d7d5cca543458')
 
 prepare() {
   cd "$srcdir"
