@@ -59,7 +59,7 @@ The CLI's Markdown, code and diff display uses components from [Gemini CLI](http
 <details>
 <summary><b>The agent</b></summary>
 
-- **Claude Code-style loop:** tools for read, edit (exact-match replace), write, list, glob, grep, shell, web search, web fetch and a todo list. A diff for every edit, live streaming, Stop / Esc, resumable chats.
+- **Claude Code-style loop:** tools for read, edit (exact-match replace), write, list, glob, grep, shell, web search, web fetch, a todo list, and pictures, speech and video. A diff for every edit, live streaming, Stop / Esc, resumable chats.
 - **Model switching:** ⌘/Ctrl+K, even mid-conversation. Opens on free models only by default; favorites and recents on top; sort by newest, name, context or price. The default model is `openrouter/free`.
 - **Subagents:** wide searches and independent jobs go to subagents with a fresh context, in parallel. Only their reports come back. Set their model, how many run at once, and whether they may edit.
 - **Memory:** `remember` / `forget` tools keep facts across chats. Review or delete them in **Settings › Memory**.
@@ -67,6 +67,17 @@ The CLI's Markdown, code and diff display uses components from [Gemini CLI](http
 - **Several folders at once:** the sidebar lists every open folder with its chats. Background chats keep working, and you get a notification when one finishes.
 - **Undo:** put back the files a turn changed, from the chat, with `/undo`, a shortcut or the changes panel.
 - **Stats:** streaks, a calendar of your year, when you work, badges, model by model and fun facts, in **Settings › Stats** or `/stats` in the terminal.
+</details>
+
+<details>
+<summary><b>Pictures, speech and video</b></summary>
+
+- **Agent tools:** `generate_image`, `edit_image`, `generate_speech` and `generate_video` make pictures, change existing ones, turn text into a voiceover and make short clips. Files are saved in the project's `media/` folder (Settings › Media), shown inline in the chat, and removed again by **undo**.
+- **Your keys, no new accounts:** OpenAI (gpt-image-1, TTS voices, Sora), Google AI Studio (Imagen, Gemini image and speech, Veo) and OpenRouter (image models). Automatic picks the first provider with a key; choose a model per kind in **Settings › Media**.
+- **Costs stay visible:** every picture, voiceover and clip is counted in usage and budgets, from the provider's reported cost or list prices.
+- **Approval:** pictures and speech ask first, like other tools, unless the mode is Full auto. **Videos ask every time, in every mode**, and AFK mode skips them. Subagents can't make media.
+- **Media tab:** make, edit, voice and animate things by hand on the desktop, with a gallery. Send a picture to the chat or copy it into the project.
+- **Seeing images:** models that take images already see your attachments and browser screenshots; they also see pictures they made, so they can check them.
 </details>
 
 <details>
@@ -190,6 +201,7 @@ packages/core/          the engine: no UI, fully tested
   src/extensions/       user tools and slash commands
   src/mcp/              MCP client: connects servers, adapts their tools
   src/memory/           facts saved across chats
+  src/media/            pictures, picture edits, speech and video (OpenAI, Google AI Studio, OpenRouter)
   src/settings/         the settings schema (zod) with defaults
 apps/desktop/           Electron app
 apps/cli/               the `xari` terminal app: host, arguments, Ink UI (src/ui), non-interactive mode, install.sh
