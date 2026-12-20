@@ -7,6 +7,7 @@ import { useFormat, useT } from '../lib/i18n'
 import { AutomationsPanel } from './AutomationsPanel'
 import { BotsPanel } from './BotsPanel'
 import { EDITION } from '../../../shared/edition'
+import { MEDIA_KINDS, type MediaKind } from '@harness/core/media'
 
 interface Props {
   app: AppState
@@ -21,11 +22,15 @@ interface Props {
   onEditBot: (id?: string) => void
   /** Opens the lobby dialog: a lobby's id to edit it, nothing for a new one. */
   onEditLobby: (id?: string) => void
+  /** The Media tab's studio on screen, and the kind it shows; null when closed. */
+  media: MediaKind | null
+  onMedia: (kind: MediaKind | null) => void
 }
 
-type Tab = 'sessions' | 'bots' | 'automations'
+type Tab = 'sessions' | 'bots' | 'automations' | 'media'
+const MEDIA_ICON: Record<MediaKind, string> = { image: '▣', edit: '✎', speech: '♪', video: '▶' }
 
-export function Sidebar({ app, onState, onError, onSettings, onAutomations, onChat, settingsOpen, onEditBot, onEditLobby }: Props) {
+export function Sidebar({ app, onState, onError, onSettings, onAutomations, onChat, settingsOpen, onEditBot, onEditLobby, media, onMedia }: Props) {
   const { t } = useT()
   const fmt = useFormat()
   const [menu, setMenu] = useState(false)
@@ -42,10 +47,10 @@ export function Sidebar({ app, onState, onError, onSettings, onAutomations, onCh
   const home: Tab = coding ? 'sessions' : 'bots'
   const [tab, setTab] = useState<Tab>(onBotChat ? 'bots' : home)
   // Opening a chat shows the tab it belongs to (a notification click, ⌘1–9, a new chat).
-  useEffect(() => setTab((t) => (t === 'automations' ? t : onBotChat ? 'bots' : home)), [current, onBotChat, home])
+  useEffect(() => setTab((t) => (t === 'automations' || t === 'media' ? t : onBotChat ? 'bots' : home)), [current, onBotChat, home])
   // The Automations tab shows once there is something to automate with or a run to look at.
   const autoOn = app.settings.schedules.length > 0 || app.automations.runs.length > 0 || app.settings.mail.accounts.length > 0
-  const tabs: Tab[] = [...(coding ? (['sessions'] as const) : []), ...(botsOn ? (['bots'] as const) : []), ...(autoOn || !coding ? (['automations'] as const) : [])]
+  const tabs: Tab[] = [...(coding ? (['sessions'] as const) : []), ...(botsOn ? (['bots'] as const) : []), ...(autoOn || !coding ? (['automations'] as const) : []), 'media']
   const shownTab: Tab = tabs.includes(tab) ? tab : tabs[0]
   const unread = app.bots.filter((b) => b.unread).length + app.lobbies.filter((l) => l.unread).length
   const tabKeys = (e: React.KeyboardEvent) => {
@@ -53,8 +58,17 @@ export function Sidebar({ app, onState, onError, onSettings, onAutomations, onCh
     e.preventDefault()
     const i = tabs.indexOf(shownTab)
     const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]
-    setTab(next)
+    choose(next)
     document.getElementById(`side-tab-${next}`)?.focus()
+  }
+  // Closing the studio (or opening a chat) leaves the Media tab.
+  useEffect(() => {
+    if (!media) setTab((t) => (t === 'media' ? home : t))
+  }, [media, home])
+  // The Media tab opens the studio in the main area; any other tab puts the chat back.
+  function choose(next: Tab) {
+    setTab(next)
+    onMedia(next === 'media' ? (media ?? 'image') : null)
   }
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem('sidebar.collapsed') ?? '[]')))
   const toggle = (path: string) =>
@@ -170,17 +184,33 @@ export function Sidebar({ app, onState, onError, onSettings, onAutomations, onCh
               aria-controls={`side-panel-${id}`}
               tabIndex={shownTab === id ? 0 : -1}
               className={`side-tab ${shownTab === id ? 'on' : ''}`}
-              onClick={() => setTab(id)}
+              onClick={() => choose(id)}
               onKeyDown={tabKeys}
             >
-              {id === 'sessions' ? t('bots.sidebar.sessions') : id === 'bots' ? t('bots.sidebar.bots') : t('auto.inbox.tab')}
+              {id === 'sessions' ? t('bots.sidebar.sessions') : id === 'bots' ? t('bots.sidebar.bots') : id === 'media' ? t('media.tab') : t('auto.inbox.tab')}
               {id === 'bots' && unread > 0 && <span className="side-tab-dot" role="img" aria-label={t('bots.sidebar.newReplies', { count: unread })} />}
               {id === 'automations' && app.automations.unread > 0 && <span className="side-tab-dot" role="img" aria-label={t('auto.inbox.unread', { count: app.automations.unread })} />}
             </button>
           ))}
         </div>
       )}
-      {shownTab === 'automations' ? (
+      {shownTab === 'media' ? (
+        <div className="side-panel media-panel" id="side-panel-media" role="tabpanel" aria-labelledby="side-tab-media">
+          <p className="muted small pad">{t('media.panel.hint')}</p>
+          <ul className="media-panel-kinds">
+            {MEDIA_KINDS.map((k) => (
+              <li key={k}>
+                <button className={`media-panel-item ${media === k ? 'on' : ''}`} aria-current={media === k ? 'page' : undefined} onClick={() => onMedia(k)}>
+                  <span className="media-panel-icon" aria-hidden>
+                    {MEDIA_ICON[k]}
+                  </span>
+                  {t(`media.kind.${k}`)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : shownTab === 'automations' ? (
         <div className="side-panel" id="side-panel-automations" role="tabpanel" aria-labelledby="side-tab-automations">
           <AutomationsPanel app={app} onState={onState} onError={onError} onManage={onAutomations} onChat={onChat} />
         </div>

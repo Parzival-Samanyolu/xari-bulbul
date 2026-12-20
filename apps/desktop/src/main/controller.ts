@@ -159,6 +159,7 @@ import { Scheduler } from './scheduler'
 import { settingsTools, type SettingsToolHost } from './settings-tools'
 import { SecretStore } from './secrets'
 import { Terminals } from './terminals'
+import { isMediaFile, MediaStudio } from './media'
 
 const MAX_ATTACHMENTS = 10
 
@@ -203,6 +204,8 @@ export class AppController {
   private readonly chatgpt: ChatGptAuth
   /** Provider accounts resting after a rate limit, quota or key error; kept across registry rebuilds. */
   private readonly cooldowns = new AccountCooldowns()
+  /** The Media tab's gallery and jobs. */
+  readonly media: MediaStudio
   private registry!: ProviderRegistry
   private readonly usage: UsageTracker
   private readonly store: SessionStore
@@ -291,6 +294,13 @@ export class AppController {
     this.usage.onRecord((r) =>
       this.modelUsage({ providerId: r.providerId, modelId: r.modelId }, { turns: 1, input: r.promptTokens, output: r.completionTokens, cached: r.cachedTokens, cost: r.cost }),
     )
+    this.media = new MediaStudio(path.join(dataDir, 'media'), {
+      settings: () => this.settings,
+      key: (id) => this.secrets.get(id),
+      cooldowns: this.cooldowns,
+      record: (r) => this.usage.record(r),
+      progress: (runId, text) => this.send({ type: 'media_progress', runId, text }),
+    })
     this.store = new SessionStore(this.paths.sessions)
     this.memory = new MemoryStore(path.join(dataDir, 'memory'), this.settings.memory.maxChars)
     this.terminals = new Terminals(send)
@@ -1047,6 +1057,7 @@ export class AppController {
   /** Stops running chats (so partial replies are saved) and MCP servers. */
   async dispose() {
     if (this.catchUpTimer) clearTimeout(this.catchUpTimer)
+    this.media.dispose()
     this.scheduler.dispose()
     this.automations.dispose()
     this.imessage.dispose()
@@ -2273,6 +2284,28 @@ export class AppController {
     const target = path.join(dir, `avatar-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}${ext}`)
     fs.copyFileSync(file, target)
     return { path: target, url: this.avatarUrl(target) }
+  }
+
+  // ---------- media ----------
+
+  /** Whether the page may show this file: a media file in an open folder, or one the Media tab made or was given. */
+  mediaFileAllowed(file: string): boolean {
+    if (!path.isAbsolute(file) || !isMediaFile(file)) return false
+    if (this.media.owns(file)) return true
+    const roots = [...this.settings.app.openWorkspaces, ...(this.workspace ? [this.workspace] : [])]
+    return roots.some((root) => {
+      const rel = path.relative(root, file)
+      return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel)
+    })
+  }
+
+  /** Copies a Media tab item into the open folder's media folder (Settings › Media). */
+  mediaSaveToProject(id: string): string {
+    if (!this.workspace) throw new AppError('main.error.mediaNoFolder')
+    const folder = path.resolve(this.workspace, this.settings.media.folder || 'media')
+    const rel = path.relative(this.workspace, folder)
+    if (rel.startsWith('..') || path.isAbsolute(rel)) throw new AppError('main.error.mediaNoFolder')
+    return this.media.copyTo(String(id), folder)
   }
 
   /** The provider an AI avatar would use: the first enabled OpenAI, then OpenRouter, with a key. */

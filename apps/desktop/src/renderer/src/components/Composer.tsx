@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AppState, AttachmentInput, PermissionMode } from '../../../shared/ipc'
 import { api } from '../lib/api'
+import { onAttach } from '../lib/attach'
 import { PATH_DRAG_TYPE } from './Panels'
 import { modelLabel } from '../lib/format'
 import { MicButton } from './MicButton'
@@ -108,6 +109,17 @@ export function Composer({ app, onState, onError, onOpenPicker, onUndo }: Props)
     toPending(files, t).then((p) => setAttachments((a) => [...a, ...p]), onError)
     ref.current?.focus()
   }
+
+  // Files handed over from another screen (the Media tab's "Use in chat").
+  useEffect(
+    () =>
+      onAttach((files) => {
+        if (lobby !== undefined) return
+        setAttachments((a) => [...a, ...files.map((f) => ({ id: ++attachId, name: f.name, path: f.path }))])
+        ref.current?.focus()
+      }),
+    [lobby],
+  )
 
   // Dropping a file anywhere in the window attaches it (and never navigates away).
   useEffect(() => {

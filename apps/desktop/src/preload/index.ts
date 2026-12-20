@@ -96,10 +96,20 @@ const api: HarnessApi = {
     reportError: call('app.reportError') as any,
     openExternal: call('app.openExternal') as any,
     openPath: call('app.openPath') as any,
+    showItem: call('app.showItem') as any,
     checkForUpdates: call('app.checkForUpdates') as any,
     installUpdate: call('app.installUpdate') as any,
   },
   logs: { read: call('logs.read') as any, openFolder: call('logs.openFolder') as any, export: call('logs.export') as any },
+  media: {
+    options: call('media.options') as any,
+    list: call('media.list') as any,
+    create: call('media.create') as any,
+    cancel: call('media.cancel') as any,
+    remove: call('media.remove') as any,
+    pickImages: call('media.pickImages') as any,
+    saveToProject: call('media.saveToProject') as any,
+  },
   monitor: { sample: call('monitor.sample') as any },
   onEvent(cb) {
     const listener = (_: unknown, e: UiEvent) => cb(e)

@@ -23,6 +23,8 @@ import { I18nProvider, useT } from './lib/i18n'
 import { makeT, type Vars } from '@harness/core/i18n'
 import { CATALOGS, type MessageKey } from '../../shared/i18n/catalog'
 import { errorInfo, errorText } from './lib/errors'
+import { MediaStudio } from './components/MediaStudio'
+import type { MediaKind } from '@harness/core/media'
 
 /** A message built outside React, translated where it is shown. */
 export interface Msg {
@@ -241,6 +243,11 @@ export function App() {
   /** The open settings page, or null while Settings is closed. */
   const [settingsPage, setSettingsPage] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
+  /** The Media tab's studio, in place of the chat; null when the chat shows. */
+  const [media, setMedia] = useState<MediaKind | null>(null)
+  // Opening or starting a chat shows it.
+  const sessionId = app?.session?.meta.id
+  useEffect(() => setMedia(null), [sessionId])
   /** The bot dialog: `{}` for a new bot, `{ botId }` to edit one; null while closed. */
   const [botDialog, setBotDialog] = useState<{ botId?: string } | null>(null)
   const editBot = useCallback((botId?: string) => setBotDialog({ botId }), [])
@@ -446,9 +453,11 @@ export function App() {
   return (
     <I18nProvider setting={language} system={system}>
       <div className="app">
-        <Sidebar app={app} onState={setState} onError={fail} onSettings={() => openSettings()} onAutomations={() => openSettings('schedules')} settingsOpen={!!settingsPage} onChat={() => setSettingsPage(null)} onEditBot={editBot} onEditLobby={editLobby} />
+        <Sidebar app={app} onState={setState} onError={fail} onSettings={() => openSettings()} onAutomations={() => openSettings('schedules')} settingsOpen={!!settingsPage} onChat={() => setSettingsPage(null)} onEditBot={editBot} onEditLobby={editLobby} media={media} onMedia={setMedia} />
         <main className="main">
-          {welcome ? (
+          {media ? (
+            <MediaStudio app={app} kind={media} onKind={setMedia} onClose={() => setMedia(null)} onSettings={openSettings} onError={fail} />
+          ) : welcome ? (
             <Welcome app={app} onState={setState} onError={fail} onSettings={openSettings} />
           ) : (
             <>

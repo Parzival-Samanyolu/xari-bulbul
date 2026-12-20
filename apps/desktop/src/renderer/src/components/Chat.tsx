@@ -17,6 +17,7 @@ import { speakerFor, type SpeakAs } from '../lib/speech'
 import { useFormat, useT } from '../lib/i18n'
 import { CHATGPT_USAGE_URL } from './ChatGpt'
 import { rich } from '../lib/rich'
+import { MediaPreview } from './MediaPreview'
 import './tool-motion.css'
 
 type ToolCallT = NonNullable<Extract<ChatMessage, { role: 'assistant' }>['toolCalls']>[number]
@@ -690,12 +691,13 @@ const ToolCard = memo(function ToolCard(props: {
       return {}
     }
   }, [call.arguments])
-  const subject = live?.subject || String(input.path ?? input.command ?? input.pattern ?? input.url ?? input.description ?? '')
+  const subject = live?.subject || String(input.path ?? input.command ?? input.pattern ?? input.url ?? input.description ?? input.prompt ?? input.text ?? '')
   const task = call.name === 'task'
   const pending = !result
   const isError = result?.content.startsWith('Error:') || live?.isError
   const state: ToolState = approval || question ? 'awaiting' : denied ? 'denied' : pending ? 'running' : isError ? 'error' : 'ok'
   const diff = display?.kind === 'diff' ? display : null
+  const media = display?.kind === 'media' && result ? display : null
   const open = toggled ?? (props.expandDefault || !!diff)
 
   if (call.name === 'todo_write') return null
@@ -747,6 +749,7 @@ const ToolCard = memo(function ToolCard(props: {
         </div>
       )}
       {!open && !approval && pending && live?.progress && <pre className="tool-output tail">{live.progress.split('\n').slice(-4).join('\n')}</pre>}
+      {media && <MediaPreview view={media} />}
     </div>
   )
 })
