@@ -161,6 +161,12 @@ export class Permissions {
       return { decision: 'deny', reason: 'Plan mode is read-only. Present a plan instead of making changes.' }
     }
     if (tool.autoAllow) return { decision: 'allow' }
+    // Costly tools (video) ask each time whatever the mode or rules; AFK mode can't ask, so it refuses.
+    if (tool.alwaysAsk) {
+      return this.afk
+        ? { decision: 'deny', reason: `${tool.name} needs the user's approval every time, and nobody is watching. Skip it and say so in your final reply.` }
+        : { decision: 'ask', reason: tool.alwaysAsk }
+    }
     const outside =
       tool.kind === 'edit' && !this.config.allowOutsideWorkspace && !isInside(this.cwd, resolvePath(this.cwd, subject))
     if (outside) return this.afk ? this.skipAsk(tool, subject, 'Writes outside the workspace folder') : { decision: 'ask', reason: 'Writes outside the workspace folder.' }
@@ -179,7 +185,7 @@ export class Permissions {
     if ([...allow, ...this.sessionAllow].some((r) => ruleMatches(r, tool, subject, this.cwd))) return { decision: 'allow' }
     if (mode === 'auto') return { decision: 'allow' }
     if (mode === 'acceptEdits' && tool.kind === 'edit') return { decision: 'allow' }
-    return { decision: 'ask', reason: ASK_REASON[tool.kind] }
+    return { decision: 'ask', reason: tool.askReason ?? ASK_REASON[tool.kind] }
   }
 
   private destructive(tool: Tool, subject: string): string | null {
@@ -193,9 +199,9 @@ export class Permissions {
     return outsideWriteReason(subject, this.cwd)
   }
 
-  /** Allowed once at a time only: destructive commands and shell writes outside the project. */
+  /** Allowed once at a time only: always-ask tools, destructive commands and shell writes outside the project. */
   private onceOnly(tool: Tool, subject: string): boolean {
-    return !!(this.destructive(tool, subject) || this.outsideExec(tool, subject))
+    return !!(tool.alwaysAsk || this.destructive(tool, subject) || this.outsideExec(tool, subject))
   }
 
   /** The rule "always allow" would add, or '' when only a one-time allow is offered. */

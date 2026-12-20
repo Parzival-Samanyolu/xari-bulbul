@@ -9,6 +9,7 @@ import type { WebSearchConfig } from './web-search.js'
 import type { MailAccess } from '../mail/types.js'
 import type { NotesAccess } from '../notes/types.js'
 import type { ImageAttachment, JsonSchema, TodoItem } from '../types.js'
+import type { MediaKind, MediaOutput, MediaQuality, MediaTarget } from '../media/types.js'
 
 export type ToolKind = 'read' | 'edit' | 'exec' | 'network' | 'other'
 
@@ -39,6 +40,8 @@ export interface ToolContext {
   mail?: MailAccess
   /** Connected notes; absent (tools hidden) when none are set up. */
   notes?: NotesAccess
+  /** Providers that make pictures, speech and video; absent (tools hidden) when none has a key. */
+  media?: MediaAccess
   /** Runs a subagent; provided by the agent loop when subagents are enabled. */
   runSubagent?(input: SubagentInput): Promise<ToolResult>
   /** Asks the user a question and waits for the answer; absent where nobody can answer (headless, subagents). */
@@ -53,6 +56,21 @@ export interface ToolContext {
   checkTimeoutSec?: number
   /** Run shell commands in the OS sandbox: writes only to the workspace, temp folders, tool caches and `writable`. */
   sandbox?: { writable: string[] }
+}
+
+export interface MediaAccess {
+  /** The provider and model for a kind of media; null when no provider with a key makes it. */
+  target(kind: MediaKind): MediaTarget | null
+  /** Where files are saved by default, relative to the project folder. */
+  folder: string
+  /** The chat's model can see images, so a made picture is shown to it. */
+  vision: boolean
+  defaults: { voice: string; quality: MediaQuality; videoSeconds: number }
+  /** Counts a finished job's cost in usage and budgets. */
+  record(target: MediaTarget, out: MediaOutput): void
+  fetch?: typeof fetch
+  /** How often a video job is checked (tests). */
+  pollMs?: number
 }
 
 export interface SkillAccess {
@@ -86,6 +104,7 @@ export interface SubagentInput {
 export type ToolDisplay =
   | { kind: 'diff'; path: string; patch: string; added: number; removed: number }
   | { kind: 'text'; text: string }
+  | { kind: 'media'; media: 'image' | 'audio' | 'video'; path: string; mediaType: string; bytes: number; model: string; provider: string; cost: number | null; seconds?: number }
 
 export interface ToolResult {
   content: string
@@ -103,6 +122,10 @@ export interface Tool<I = any> {
   readOnly: boolean
   /** Runs without asking (outside plan mode) even though it writes: it only saves the agent's own notes. */
   autoAllow?: boolean
+  /** Why it asks, on the approval prompt, instead of the kind's general reason. */
+  askReason?: string
+  /** Asks every time, in every mode, and is allowed once at a time only (no rule or "always allow" skips it). The text is the reason shown. */
+  alwaysAsk?: string
   /** Validates/normalizes raw model input; throw to reject. */
   parse(input: unknown): I
   /** Short human label, also the subject for permission rules (a path or a command). */
@@ -122,6 +145,8 @@ export function defineTool<S extends z.ZodType>(def: {
   kind: ToolKind
   readOnly: boolean
   autoAllow?: boolean
+  askReason?: string
+  alwaysAsk?: string
   subject: (input: z.infer<S>) => string
   execute: (input: z.infer<S>, ctx: ToolContext) => Promise<ToolResult>
 }): Tool<z.infer<S>> {
@@ -134,6 +159,8 @@ export function defineTool<S extends z.ZodType>(def: {
     kind: def.kind,
     readOnly: def.readOnly,
     autoAllow: def.autoAllow,
+    ...(def.askReason && { askReason: def.askReason }),
+    ...(def.alwaysAsk && { alwaysAsk: def.alwaysAsk }),
     parse: (input) => {
       let res = def.input.safeParse(input)
       const clamped = res.success ? null : clampNumbers(input, res.error.issues)

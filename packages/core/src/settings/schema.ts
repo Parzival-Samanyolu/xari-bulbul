@@ -804,6 +804,27 @@ export const SettingsSchema = z.object({
     })
     .prefault({}),
 
+  /** AI pictures, picture edits, speech and video (the media tools and the Media tab), through providers with keys. */
+  media: z
+    .object({
+      /** Offers the media tools to the agent. The Media tab works either way. */
+      enabled: z.boolean().default(true),
+      /** Where the tools save files, relative to the project folder. */
+      folder: z.string().max(200).default('media'),
+      /** The model for each kind; null = the first provider with a key that makes it (OpenAI, Google AI Studio, OpenRouter), with its default model. */
+      image: ModelRefSchema.nullable().default(null),
+      edit: ModelRefSchema.nullable().default(null),
+      speech: ModelRefSchema.nullable().default(null),
+      video: ModelRefSchema.nullable().default(null),
+      /** The speech voice; empty = the provider's default. */
+      voice: z.string().max(100).default(''),
+      /** Picture quality where the model takes one (OpenAI): low is cheapest. */
+      quality: z.enum(['low', 'medium', 'high']).default('medium'),
+      /** Default length of a video in seconds (rounded to what the model takes). */
+      videoSeconds: z.number().int().min(4).max(12).default(8),
+    })
+    .prefault({}),
+
   /** Who the user is, from onboarding or Settings › Profile. Shapes the prompt's `profile` section. */
   profile: z
     .object({

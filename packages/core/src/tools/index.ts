@@ -15,9 +15,10 @@ import { webSearchTool } from './web-search.js'
 import { writeFileTool } from './write-file.js'
 import { mailDraftTool, mailReadTool, mailSearchTool } from './mail.js'
 import { notesReadTool, notesSearchTool } from './notes.js'
+import { editImageTool, generateImageTool, generateSpeechTool, generateVideoTool } from './media.js'
 
 export function builtinTools(): Tool[] {
-  return [readFileTool, writeFileTool, editFileTool, multiEditTool, listDirTool, globTool, grepTool, bashTool, bashOutputTool, killJobTool, webSearchTool, webFetchTool, browserTool, browserReadTool, todoTool, askUserTool, taskTool, rememberTool, forgetTool, skillTool, saveSkillTool, sessionSearchTool, mailSearchTool, mailReadTool, mailDraftTool, notesSearchTool, notesReadTool]
+  return [readFileTool, writeFileTool, editFileTool, multiEditTool, listDirTool, globTool, grepTool, bashTool, bashOutputTool, killJobTool, webSearchTool, webFetchTool, browserTool, browserReadTool, todoTool, askUserTool, taskTool, rememberTool, forgetTool, skillTool, saveSkillTool, sessionSearchTool, mailSearchTool, mailReadTool, mailDraftTool, notesSearchTool, notesReadTool, generateImageTool, editImageTool, generateSpeechTool, generateVideoTool]
 }
 
 export * from './types.js'
@@ -36,3 +37,4 @@ export { SAVE_SKILL_TOOL, SKILL_TOOL } from './skills.js'
 export { SESSION_SEARCH_TOOL } from './session-search.js'
 export { MAIL_DRAFT_TOOL, MAIL_READ_TOOL, MAIL_SEARCH_TOOL, MAIL_TOOLS } from './mail.js'
 export { NOTES_READ_TOOL, NOTES_SEARCH_TOOL, NOTES_TOOLS } from './notes.js'
+export { EDIT_IMAGE_TOOL, GENERATE_IMAGE_TOOL, GENERATE_SPEECH_TOOL, GENERATE_VIDEO_TOOL, MEDIA_TOOLS, MEDIA_TOOL_KIND } from './media.js'

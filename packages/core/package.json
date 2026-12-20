@@ -19,7 +19,8 @@
     "./wav": "./src/voice/wav.ts",
     "./speech": "./src/voice/speech-text.ts",
     "./i18n": "./src/i18n/index.ts",
-    "./stats": "./src/usage/stats-entry.ts"
+    "./stats": "./src/usage/stats-entry.ts",
+    "./media": "./src/media/types.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
