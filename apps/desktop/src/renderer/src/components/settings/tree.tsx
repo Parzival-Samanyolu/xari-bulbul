@@ -21,6 +21,7 @@ import { AccountsPage, ApiKeysPage, CustomEndpointsPage } from './pages/provider
 import { HooksPage, SafetyPage } from './pages/safety'
 import { BrowserPage, ContextPage, MemoryPage, PasswordsPage, SpeechToTextPage, VoiceConversationPage } from './pages/system'
 import { TextToSpeechPage } from './pages/speech'
+import { MediaPage } from './pages/media'
 import { ExtensionsPage, FindSkillsPage, InstalledSkillsPage, McpPage, SkillCatalogPage, SlashCommandsPage, ToolsListPage, WebSearchPage } from './pages/tools'
 
 // The Settings tabs: one flat list. A tab shows one or more sections, each an existing page
@@ -311,6 +312,30 @@ export const TABS: TabDef[] = [
     icon: 'server',
     description: 'settings.tab.mcp.desc',
     sections: [{ id: 'tools.mcp', label: 'settings.section.tools.mcp', page: McpPage, rows: [['settings.tools.addServer', 'settings.kw.mcpAdd']] }],
+  },
+  {
+    id: 'media',
+    label: 'settings.tab.media',
+    icon: 'image',
+    description: 'settings.tab.media.desc',
+    sections: [
+      {
+        id: 'media',
+        label: 'settings.section.media',
+        page: MediaPage,
+        rows: [
+          ['settings.media.enabled', 'settings.kw.media'],
+          ['settings.media.folder'],
+          ['settings.media.image', 'settings.kw.mediaImage'],
+          ['settings.media.edit'],
+          ['settings.media.speech', 'settings.kw.mediaSpeech'],
+          ['settings.media.video', 'settings.kw.mediaVideo'],
+          ['settings.media.quality'],
+          ['settings.media.voice'],
+          ['settings.media.videoSeconds'],
+        ],
+      },
+    ],
   },
   {
     id: 'skills',

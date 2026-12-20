@@ -128,6 +128,21 @@ function ToolResultView({ name, result, state, cwd, cols }: { name: string; resu
       </Box>
     )
   }
+  if (result.display?.kind === 'media') {
+    const m = result.display
+    const file = m.path.startsWith(`${cwd}${path.sep}`) ? path.relative(cwd, m.path) : m.path
+    const kb = m.bytes >= 1024 * 1024 ? `${(m.bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(m.bytes / 1024))} KB`
+    const facts = [kb, m.seconds ? `${m.seconds} s` : '', `${m.model} · ${m.provider}`, m.cost != null ? `~$${m.cost.toFixed(2)}` : ''].filter(Boolean).join(' · ')
+    const icon = m.media === 'image' ? '▣' : m.media === 'audio' ? '♪' : '▶'
+    return (
+      <Text>
+        <Text color={theme.text.secondary}>{'  ↳ '}</Text>
+        <Text color={colors.AccentGreen}>{icon} </Text>
+        <Text>{file}</Text>
+        <Text color={theme.text.secondary}>{`  ${facts}`}</Text>
+      </Text>
+    )
+  }
   const lines = result.content.replace(/\s+$/, '').split('\n').filter((l, i, a) => l || i < a.length - 1)
   if (name === 'todo_write' || name === 'ask_user' || !result.content) return null
   if (name === 'bash' || name === 'bash_output') {

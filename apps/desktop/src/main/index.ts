@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerSaveBlocker, screen, session, shell, systemPreferences, type WebContents } from 'electron'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, Notification, powerSaveBlocker, protocol, screen, session, shell, systemPreferences, type WebContents } from 'electron'
 import { LocalApi, LocalApiError, Telemetry, defaultScrubContext, scrubLocalApiEnv, telemetryUrl } from '@harness/core'
 import { IPC_EVENT, type RendererError, type TrackEvent, type UiEvent } from '../shared/ipc'
 import { encodeAppError } from '../shared/app-error'
@@ -15,6 +15,25 @@ import { loadShellPath } from './shell-path'
 import { initUpdater, checkForUpdates, installUpdate } from './updater'
 
 let win: BrowserWindow | null = null
+
+// Media files (pictures, audio, video the agent or the Media tab made) are shown from this scheme,
+// so a video can stream instead of crossing IPC. Main decides which files it serves.
+protocol.registerSchemesAsPrivileged([{ scheme: 'xari-media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
+
+function serveMedia() {
+  protocol.handle('xari-media', (req) => {
+    let file = ''
+    try {
+      const u = new URL(req.url)
+      file = decodeURIComponent(u.pathname.replace(/^\//, ''))
+    } catch {
+      /* bad url */
+    }
+    if (!file || !controller?.mediaFileAllowed(path.normalize(file))) return new Response('Not found', { status: 404 })
+    // net.fetch on file: handles Range requests, which the video player needs to seek.
+    return net.fetch(pathToFileURL(path.normalize(file)).toString(), { headers: req.headers })
+  })
+}
 let controller: AppController
 /** Share info. Made once the data folder is known; sends only while the user allows it and after first-run setup. */
 let telemetry: Telemetry | null = null
@@ -459,6 +478,19 @@ function registerIpc() {
   handle('app.openPath', async (p: string) => {
     await shell.openPath(p)
   })
+  handle('app.showItem', (p: string) => {
+    if (typeof p === 'string' && path.isAbsolute(p)) shell.showItemInFolder(p)
+  })
+  handle('media.options', () => c.media.options())
+  handle('media.list', () => c.media.list())
+  handle('media.create', (req) => c.media.create(req))
+  handle('media.cancel', (runId: string) => c.media.cancel(String(runId)))
+  handle('media.remove', (id: string) => c.media.remove(String(id)))
+  handle('media.pickImages', async () => {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], title: tm('main.dialog.mediaImages'), defaultPath: c.state().workspace ?? undefined, filters: [{ name: tm('main.filter.images'), extensions: ['png', 'jpg', 'jpeg', 'webp'] }] })
+    return r.canceled ? [] : c.media.allowPicked(r.filePaths.slice(0, 4))
+  })
+  handle('media.saveToProject', (id: string) => c.mediaSaveToProject(id))
   handle('app.checkForUpdates', () => checkForUpdates())
   handle('app.installUpdate', () => installUpdate())
   handle('logs.read', () => log.read())
@@ -538,6 +570,7 @@ app.whenReady().then(async () => {
   telemetry.event('app.start', { packaged: app.isPackaged })
   telemetry.start()
   registerIpc()
+  serveMedia()
   setPermissionHandlers()
   await controller.restoreWorkspace()
   controller.startMcp()

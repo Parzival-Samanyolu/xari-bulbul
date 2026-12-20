@@ -33,9 +33,11 @@ import { TASK_TOOL } from '../tools/task.js'
 import { ASK_USER_TOOL } from '../tools/ask-user.js'
 import { MAIL_DRAFT_TOOL, MAIL_TOOLS } from '../tools/mail.js'
 import { NOTES_TOOLS } from '../tools/notes.js'
+import { MEDIA_TOOL_KIND, MEDIA_TOOLS } from '../tools/media.js'
+import { pickMediaTarget } from '../media/index.js'
 import type { MailAccess } from '../mail/types.js'
 import type { NotesAccess } from '../notes/types.js'
-import type { SessionAccess, SubagentInput, Tool, ToolContext, ToolResult, UserQuestion } from '../tools/types.js'
+import type { MediaAccess, SessionAccess, SubagentInput, Tool, ToolContext, ToolResult, UserQuestion } from '../tools/types.js'
 import type { ChatMessage, FileAttachment, ImageAttachment, ModelRef, TodoItem, ToolCall, Usage } from '../types.js'
 import { checkBudget, computeCost, type UsageRecord, type UsageSummary, type UsageTracker } from '../usage/tracker.js'
 
@@ -158,6 +160,10 @@ export interface AgentOptions {
   mail?: MailAccess
   /** Notes this chat may read; the notes tools are hidden without it. */
   notes?: NotesAccess
+  /** For tests: the fetch the media tools use. Their keys come from `secret`. */
+  mediaFetch?: typeof fetch
+  /** For tests: how often a video job is checked. */
+  mediaPollMs?: number
 }
 
 /** A tiny counting semaphore: `await acquire()` returns the release function. */
@@ -355,6 +361,9 @@ export class Agent {
     if (!this.o.mail) for (const n of MAIL_TOOLS) disabled.add(n)
     if (this.o.subagent) disabled.add(MAIL_DRAFT_TOOL)
     if (!this.o.notes) for (const n of NOTES_TOOLS) disabled.add(n)
+    // Media tools need a provider with a key that makes that kind; subagents never spend on media.
+    const media = this.mediaAccess()
+    for (const n of MEDIA_TOOLS) if (!media?.target(MEDIA_TOOL_KIND[n])) disabled.add(n)
     return filterBotTools(this.tools, this.bot).filter((t) => !disabled.has(t.name) && (!plan || t.readOnly))
   }
 
@@ -398,6 +407,23 @@ export class Agent {
       page: (signal) => host().getPage(signal),
       running: !!this.browser?.running,
       vision: this.registry.cachedModel(this.model.providerId, this.model.modelId)?.supportsImages !== false,
+    }
+  }
+
+  /** Pictures, speech and video through the providers' keys; undefined when media is off or for subagents. */
+  private mediaAccess(): MediaAccess | undefined {
+    const secret = this.o.secret
+    const m = this.settings.media
+    if (!secret || !m.enabled || this.o.subagent) return undefined
+    const key = modelKey(this.model)
+    return {
+      target: (kind) => pickMediaTarget(this.settings, kind, secret, this.registry.cooldowns),
+      folder: m.folder,
+      vision: this.registry.cachedModel(this.model.providerId, this.model.modelId)?.supportsImages !== false && !this.noImages.has(key),
+      defaults: { voice: m.voice, quality: m.quality, videoSeconds: m.videoSeconds },
+      record: (t, out) => this.reportUsage({ providerId: t.providerId, modelId: t.model }, { promptTokens: 0, completionTokens: 0, ...(out.cost != null && { cost: out.cost }) }),
+      fetch: this.o.mediaFetch,
+      pollMs: this.o.mediaPollMs,
     }
   }
 
@@ -1175,6 +1201,7 @@ export class Agent {
       webSearch: this.webSearchConfig(),
       mail: this.o.mail,
       notes: this.o.notes,
+      media: this.mediaAccess(),
       runSubagent: this.o.subagent ? undefined : (input) => this.runSubagent(callId, input, signal),
       askUser: this.o.askUser && !this.o.subagent ? (q) => this.o.askUser!({ ...q, callId }) : undefined,
       unattended: (q) => {

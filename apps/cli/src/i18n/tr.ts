@@ -180,4 +180,8 @@ export default {
   'tool.mail_draft': 'E-posta taslağı',
   'tool.notes_search': 'Not arama',
   'tool.notes_read': 'Not okuma',
+  'tool.generate_image': 'Görsel oluşturma',
+  'tool.edit_image': 'Görsel düzenleme',
+  'tool.generate_speech': 'Ses oluşturma',
+  'tool.generate_video': 'Video oluşturma',
 } satisfies Record<keyof typeof en, Message>

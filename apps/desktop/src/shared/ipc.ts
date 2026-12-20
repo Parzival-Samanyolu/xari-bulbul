@@ -502,6 +502,8 @@ export type UiEvent =
   | { type: 'term_data'; id: string; data: string }
   /** The terminal's shell ended (null: it was killed). */
   | { type: 'term_exit'; id: string; code: number | null }
+  /** A Media tab job's progress (videos). */
+  | { type: 'media_progress'; runId: string; text: string }
 
 /** A file on disk (`path`) or a pasted image (`data`, base64). Main reads and validates it. */
 export interface AttachmentInput {
@@ -539,6 +541,62 @@ export interface ProviderTestResult {
 }
 
 export type { SynapseAccount } from '@harness/core/synapse'
+
+import type { MediaKind, MediaProviderKind, MediaQuality, MediaShape } from '@harness/core/media'
+export type { MediaKind, MediaProviderKind, MediaQuality, MediaShape }
+
+/** A picture, sound or video made in the Media tab, kept in the data folder. */
+export interface MediaItem {
+  id: string
+  kind: MediaKind
+  prompt: string
+  /** Absolute path; shown through `mediaUrl`. */
+  file: string
+  mediaType: string
+  bytes: number
+  provider: string
+  model: string
+  /** USD, estimated when the provider reports none; null = unknown. */
+  cost: number | null
+  seconds?: number
+  /** Text the model sent with a picture. */
+  note?: string
+  createdAt: number
+}
+
+/** A provider with a key that makes a kind of media (no key leaves main). */
+export interface MediaTargetView {
+  providerId: string
+  providerName: string
+  provider: MediaProviderKind
+  /** The model used when none is picked. */
+  model: string
+  models: string[]
+  voices: string[]
+}
+
+export interface MediaOptions {
+  kinds: Record<MediaKind, MediaTargetView[]>
+  defaults: { voice: string; quality: MediaQuality; videoSeconds: number }
+}
+
+export interface MediaCreateRequest {
+  kind: MediaKind
+  /** Sent with progress events and used to cancel. */
+  runId?: string
+  providerId?: string
+  model?: string
+  /** The description, or the words to say for speech. */
+  prompt: string
+  shape?: MediaShape
+  quality?: MediaQuality
+  transparent?: boolean
+  voice?: string
+  style?: string
+  seconds?: number
+  /** Pictures to edit, or the first frame of a video: paths of gallery items or picked files. */
+  images?: string[]
+}
 
 
 export interface HarnessApi {
@@ -807,6 +865,8 @@ export interface HarnessApi {
     reportError(e: RendererError): Promise<void>
     openExternal(url: string): Promise<void>
     openPath(path: string): Promise<void>
+    /** Shows a file in Finder / Explorer / the file manager. */
+    showItem(path: string): Promise<void>
     checkForUpdates(): Promise<void>
     installUpdate(): Promise<void>
   }
@@ -816,6 +876,20 @@ export interface HarnessApi {
     openFolder(): Promise<void>
     /** Saves every kept entry as a text file; false when cancelled. */
     export(): Promise<boolean>
+  }
+  media: {
+    /** Providers with a key for each kind, their models and voices, and the defaults from Settings › Media. */
+    options(): Promise<MediaOptions>
+    /** Everything made in the Media tab, newest first. */
+    list(): Promise<MediaItem[]>
+    /** Makes one picture, edit, sound or video; resolves when it's saved. Progress comes as `media_progress`. */
+    create(req: MediaCreateRequest): Promise<MediaItem>
+    cancel(runId: string): Promise<void>
+    remove(id: string): Promise<MediaItem[]>
+    /** Picks pictures to edit or start a video from; empty when cancelled. */
+    pickImages(): Promise<{ path: string; name: string }[]>
+    /** Copies an item into the open folder's media folder; returns the new path. */
+    saveToProject(id: string): Promise<string>
   }
   monitor: {
     /** Memory and CPU now. Call it only while a readout is on screen. */
@@ -830,4 +904,9 @@ export const IPC_EVENT = 'harness:event'
 export interface UsageStatsView {
   stats: UsageStats
   topChatTitle: string | null
+}
+
+/** The URL the page shows a media file at: served by main, only from open folders and the Media tab's gallery. */
+export function mediaUrl(file: string): string {
+  return `xari-media://file/${encodeURIComponent(file)}`
 }

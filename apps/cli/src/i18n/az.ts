@@ -180,4 +180,8 @@ export default {
   'tool.mail_draft': 'Məktub qaralaması',
   'tool.notes_search': 'Qeyd axtarışı',
   'tool.notes_read': 'Qeydi oxuma',
+  'tool.generate_image': 'Şəkil yaratma',
+  'tool.edit_image': 'Şəkli redaktə',
+  'tool.generate_speech': 'Səs yaratma',
+  'tool.generate_video': 'Video yaratma',
 } satisfies Record<keyof typeof en, Message>

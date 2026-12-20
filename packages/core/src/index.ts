@@ -59,6 +59,7 @@ export {
 } from './voice/local.js'
 export { encodeWav, WHISPER_SAMPLE_RATE } from './voice/wav.js'
 export * from './voice/speech-text.js'
+export * from './media/index.js'
 export { openaiSpeech, buildSpeechRequest, speechModelTakesSpeed, type SpeechRequest } from './voice/openai-tts.js'
 export * from './local/index.js'
 export { nextRun, missedRun, parseTime, intervalMs, type ScheduleWhen } from './schedule/next.js'

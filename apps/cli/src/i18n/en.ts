@@ -188,4 +188,8 @@ export default {
   'tool.mail_draft': 'Draft email',
   'tool.notes_search': 'Notes search',
   'tool.notes_read': 'Read note',
+  'tool.generate_image': 'Create image',
+  'tool.edit_image': 'Edit image',
+  'tool.generate_speech': 'Create speech',
+  'tool.generate_video': 'Create video',
 } as const satisfies Record<string, Message>

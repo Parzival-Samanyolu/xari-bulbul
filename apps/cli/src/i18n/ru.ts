@@ -202,4 +202,8 @@ export default {
   'tool.mail_draft': 'Черновик письма',
   'tool.notes_search': 'Поиск в заметках',
   'tool.notes_read': 'Чтение заметки',
+  'tool.generate_image': 'Создание изображения',
+  'tool.edit_image': 'Правка изображения',
+  'tool.generate_speech': 'Озвучка',
+  'tool.generate_video': 'Создание видео',
 } satisfies Record<keyof typeof en, Message>
