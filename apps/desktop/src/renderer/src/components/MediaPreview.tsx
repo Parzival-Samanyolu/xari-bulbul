@@ -17,7 +17,7 @@ export interface MediaView {
 export function useMediaFacts() {
   const fmt = useFormat()
   return (m: Pick<MediaView, 'bytes' | 'model' | 'provider' | 'cost' | 'seconds'>) =>
-    [fmt.bytes(m.bytes), m.seconds ? `${fmt.num(m.seconds)} s` : '', m.model, m.provider, m.cost != null ? `~$${m.cost < 0.01 ? '0.01' : m.cost.toFixed(2)}` : ''].filter(Boolean).join(' · ')
+    [fmt.bytes(m.bytes), m.seconds ? `${fmt.num(m.seconds)} s` : '', m.model, m.provider, m.cost != null ? (m.cost < 0.01 ? '<$0.01' : `~$${m.cost.toFixed(2)}`) : ''].filter(Boolean).join(' · ')
 }
 
 /** A made picture, sound or video, with buttons to open it or show it in its folder. */
@@ -28,7 +28,7 @@ export function MediaPreview({ view, compact, children }: { view: MediaView; com
   const src = mediaUrl(view.path)
   const name = view.path.split(/[\\/]/).pop() ?? view.path
   return (
-    <figure className={`media-preview media-${view.media}${compact ? ' compact' : ''}`}>
+    <figure className={`media-preview is-${view.media}${compact ? ' compact' : ''}`}>
       {broken ? (
         <div className="media-missing muted small">{t('media.missing')}</div>
       ) : view.media === 'image' ? (

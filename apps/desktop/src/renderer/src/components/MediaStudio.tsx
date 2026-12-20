@@ -116,7 +116,7 @@ export function MediaStudio({ app, kind, onKind, onClose, onSettings, onError }:
       })
       setItems((cur) => [item, ...cur.filter((x) => x.id !== item.id)])
     } catch (e) {
-      setProblem((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      setProblem((e as Error).message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, ''))
     } finally {
       runRef.current = null
       setRun(null)
@@ -136,7 +136,7 @@ export function MediaStudio({ app, kind, onKind, onClose, onSettings, onError }:
   const saveToProject = (item: MediaItem) =>
     api.media.saveToProject(item.id).then(
       (p) => setSaved({ id: item.id, path: p }),
-      (e) => setProblem((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')),
+      (e) => setProblem((e as Error).message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')),
     )
   const remove = (item: MediaItem) => confirm(t('media.confirmDelete')) && api.media.remove(item.id).then(setItems, onError)
 
@@ -297,7 +297,7 @@ export function MediaStudio({ app, kind, onKind, onClose, onSettings, onError }:
                       {t('media.create')}
                     </button>
                     <span className="muted small">
-                      {estimate != null ? t('media.estimate', { cost: `$${estimate < 0.01 ? '0.01' : estimate.toFixed(2)}` }) : t('media.costUnknown')}
+                      {estimate != null ? t('media.estimate', { cost: estimate < 0.01 ? '<$0.01' : `$${estimate.toFixed(2)}` }) : t('media.costUnknown')}
                       {kind === 'video' && ` · ${t('media.videoAsks')}`}
                     </span>
                   </>
