@@ -346,6 +346,20 @@ export function Sidebar({ app, onState, onError, onSettings, onAutomations, onCh
         </div>
       )}
 
+      {!app.settings.app.ninoNoteSeen && (
+        <div className="nino-note" role="note">
+          <b>{t('bots.sidebar.ninoTitle')}</b>
+          <span className="muted small">{t('bots.sidebar.ninoText')}</span>
+          <div>
+            <button className="link small" onClick={() => api.app.openExternal('https://github.com/Parzival-Samanyolu/nino')}>
+              {t('bots.sidebar.ninoOpen')} ↗
+            </button>
+            <button className="link small" onClick={() => api.settings.set({ ...app.settings, app: { ...app.settings.app, ninoNoteSeen: true } }).then(onState, onError)}>
+              {t('bots.sidebar.ninoDismiss')}
+            </button>
+          </div>
+        </div>
+      )}
       <button className={`sidebar-settings ${settingsOpen ? 'active' : ''}`} aria-pressed={settingsOpen} onClick={settingsOpen ? onChat : onSettings}>
         <span>
           <span aria-hidden>⚙ </span>

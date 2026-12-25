@@ -33,6 +33,10 @@ export default {
   },
   'bots.sidebar.noChats': 'Henüz sohbet yok.',
   'bots.sidebar.settings': 'Ayarlar',
+  'bots.sidebar.ninoTitle': 'Xarı artık Nino',
+  'bots.sidebar.ninoText': 'Nino yeni bir uygulama. Sohbetlerinizi ve ayarlarınızı buradan kopyalayabilir, Xarı da çalışmaya devam eder.',
+  'bots.sidebar.ninoOpen': 'Nino’ya bak',
+  'bots.sidebar.ninoDismiss': 'Gizle',
 
   // Shared by the bot screens
   'bots.botName': 'Bot',

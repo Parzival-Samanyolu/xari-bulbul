@@ -353,6 +353,19 @@ kbd {
   grid-template-rows: minmax(0, 1fr) auto auto;
   height: 100%;
 }
+/* One note about Nino, the new app, until it's dismissed. */
+.nino-note {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.nino-note > div {
+  display: flex;
+  justify-content: space-between;
+}
+
 .app > .sidebar {
   grid-row: 1 / -1;
   grid-column: 1;

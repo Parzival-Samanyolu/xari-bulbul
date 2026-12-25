@@ -908,6 +908,8 @@ export const SettingsSchema = z.object({
       onboarded: z.boolean().default(false),
       /** The layout picker was answered (it shows once). */
       layoutChosen: z.boolean().default(false),
+      /** The note about Nino, the new app, was dismissed. */
+      ninoNoteSeen: z.boolean().default(false),
       /** Plugin suggestions dismissed on the Welcome screen. */
       skippedPlugins: z.array(z.string()).default([]),
       /** Sizes (px) and open state of the right and bottom panels. */
