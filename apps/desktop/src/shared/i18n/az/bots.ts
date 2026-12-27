@@ -34,8 +34,8 @@ export default {
   'bots.sidebar.noChats': 'Hələ söhbət yoxdur.',
   'bots.sidebar.settings': 'Ayarlar',
   'bots.sidebar.ninoTitle': 'Xarı artıq Nino-dur',
-  'bots.sidebar.ninoText': 'Nino yeni tətbiqdir. Söhbətlərinizi və ayarlarınızı buradan köçürə bilir, Xarı da işləməyə davam edir.',
-  'bots.sidebar.ninoOpen': 'Nino-ya bax',
+  'bots.sidebar.ninoText': 'Nino yeni tətbiqdir, hələ alfa mərhələsindədir. Söhbətlərinizi və ayarlarınızı buradan köçürə bilir, Xarı da işləməyə davam edir.',
+  'bots.sidebar.ninoOpen': 'Nino-nu yüklə',
   'bots.sidebar.ninoDismiss': 'Gizlət',
 
   // Shared by the bot screens

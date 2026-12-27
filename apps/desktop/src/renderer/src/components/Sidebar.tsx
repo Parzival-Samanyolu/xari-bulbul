@@ -351,7 +351,7 @@ export function Sidebar({ app, onState, onError, onSettings, onAutomations, onCh
           <b>{t('bots.sidebar.ninoTitle')}</b>
           <span className="muted small">{t('bots.sidebar.ninoText')}</span>
           <div>
-            <button className="link small" onClick={() => api.app.openExternal('https://github.com/Parzival-Samanyolu/nino')}>
+            <button className="link small" onClick={() => api.app.openExternal('https://github.com/Parzival-Samanyolu/nino/releases')}>
               {t('bots.sidebar.ninoOpen')} ↗
             </button>
             <button className="link small" onClick={() => api.settings.set({ ...app.settings, app: { ...app.settings.app, ninoNoteSeen: true } }).then(onState, onError)}>

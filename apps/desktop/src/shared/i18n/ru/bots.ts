@@ -36,8 +36,8 @@ export default {
   'bots.sidebar.noChats': 'Чатов пока нет.',
   'bots.sidebar.settings': 'Настройки',
   'bots.sidebar.ninoTitle': 'Xarı теперь Nino',
-  'bots.sidebar.ninoText': 'Nino — новое приложение. Оно может скопировать отсюда чаты и настройки, а Xarı продолжит работать.',
-  'bots.sidebar.ninoOpen': 'Открыть Nino',
+  'bots.sidebar.ninoText': 'Nino — новое приложение, пока в альфа-версии. Оно может скопировать отсюда чаты и настройки, а Xarı продолжит работать.',
+  'bots.sidebar.ninoOpen': 'Скачать Nino',
   'bots.sidebar.ninoDismiss': 'Скрыть',
 
   // Shared by the bot screens
